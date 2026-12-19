@@ -214,6 +214,33 @@ with sync_playwright() as p:
       });
       UnivApp.renderAll();
       const p2 = checkPhase('contested45');
+      // 2b) 35개 본진 핀끼리 헤일로·dot-bg 비겹침 + 3×3 elementsFromPoint 최상단 === 자기 자신
+      const hqSelfErr = [];
+      const dotsNow = [...document.querySelectorAll('#seoulMap .hq-dot')];
+      for (let i = 0; i < dotsNow.length; i++) {
+        const a = dotsNow[i], aid = a.dataset.hq;
+        const ah = R(a.querySelector('.dot-halo')), ab = R(a.querySelector('.dot-bg'));
+        for (let j = i + 1; j < dotsNow.length; j++) {
+          const b = dotsNow[j], bid = b.dataset.hq;
+          const bh = R(b.querySelector('.dot-halo'));
+          if (ov(ah, bh)) hqSelfErr.push('halo:' + aid + '/' + bid);
+        }
+        const w = ab[2] - ab[0], h = ab[3] - ab[1];
+        for (const fx of [0.2, 0.5, 0.8]) for (const fy of [0.2, 0.5, 0.8]) {
+          const top = document.elementsFromPoint(ab[0] + w * fx, ab[1] + h * fy)[0];
+          const td = top && top.closest ? top.closest('.hq-dot') : null;
+          if (!td || td.dataset.hq !== aid) { hqSelfErr.push('top:' + aid); break; }
+        }
+      }
+      // 2c) 45구역 동시 교전 시 25개 구 이름표 3×3 elementsFromPoint 스택에 .battle-cluster-svg 0건
+      const guStackErr = [];
+      for (const gl of document.querySelectorAll('#seoulMap text.gu-label')) {
+        const r = R(gl), w = r[2] - r[0], h = r[3] - r[1];
+        for (const fx of [0.15, 0.5, 0.85]) for (const fy of [0.15, 0.5, 0.85]) {
+          const els = document.elementsFromPoint(r[0] + w * fx, r[1] + h * fy);
+          if (els.some(el => el.closest && el.closest('.battle-cluster-svg'))) { guStackErr.push(gl.textContent); break; }
+        }
+      }
       // 3) 점령 후 (45개 구역·35개 본진 전부 타교 점령)
       G.ZONES.forEach(z => {
         const inv = (z.unis[0] === 'korea') ? 'yonsei' : 'korea';
@@ -227,11 +254,12 @@ with sync_playwright() as p:
       Object.keys(snapZones).forEach(k => { s.zones[k] = snapZones[k]; });
       Object.keys(snapHqs).forEach(k => { s.hqs[k] = snapHqs[k]; });
       UnivApp.renderAll();
-      return { p1, p2, p3, stolenAll };
+      return { p1, p2, p3, hqSelfErr, guStackErr, stolenAll };
     }"""
     all35_states = page.evaluate(ALL35_JS)
-    ok("desktop 35개 본진/45개 구역 전체 3상태(점령전·동시교전·점령후) HQ 핀 가시·비겹침·비클리핑 = 0건 오류",
-       len(all35_states["p1"]) == 0 and len(all35_states["p2"]) == 0 and len(all35_states["p3"]) == 0 and all35_states["stolenAll"] == 35,
+    ok("desktop 35개 본진/45개 구역 전체 3상태 + 3x3 elementsFromPoint(HQ자신·구라벨비겹침) = 0건 오류",
+       len(all35_states["p1"]) == 0 and len(all35_states["p2"]) == 0 and len(all35_states["p3"]) == 0
+       and len(all35_states["hqSelfErr"]) == 0 and len(all35_states["guStackErr"]) == 0 and all35_states["stolenAll"] == 35,
        all35_states)
     # 구역 선택 → 선택 외곽선이 굵은 경계선 위 레이어에 표시
     page.evaluate("UnivApp.openZonePanel('seodaemun-ewha')"); page.wait_for_timeout(350)
@@ -268,8 +296,9 @@ with sync_playwright() as p:
     page.tap("#zoomReset"); page.wait_for_timeout(250)
     ok("mobile reset -> 100%", page.inner_text("#zoomLevel") == "100%", page.inner_text("#zoomLevel"))
     all35_mobile = page.evaluate(ALL35_JS)
-    ok("mobile 35개 본진/45개 구역 전체 3상태(점령전·동시교전·점령후) HQ 핀 가시·비겹침·비클리핑 = 0건 오류",
-       len(all35_mobile["p1"]) == 0 and len(all35_mobile["p2"]) == 0 and len(all35_mobile["p3"]) == 0 and all35_mobile["stolenAll"] == 35,
+    ok("mobile 35개 본진/45개 구역 전체 3상태 + 3x3 elementsFromPoint(HQ자신·구라벨비겹침) = 0건 오류",
+       len(all35_mobile["p1"]) == 0 and len(all35_mobile["p2"]) == 0 and len(all35_mobile["p3"]) == 0
+       and len(all35_mobile["hqSelfErr"]) == 0 and len(all35_mobile["guStackErr"]) == 0 and all35_mobile["stolenAll"] == 35,
        all35_mobile)
     ok("mobile console errors 0", len(logs2) == 0, logs2[:3])
     ctx.close()

@@ -279,7 +279,7 @@
     });
     g.dataset.zone = hq.zoneId; g.dataset.hq = hid; g.dataset.school = hq.schoolId;
     g.appendChild(svgEl('title', null, hq.name + ' · ' + owner.name + (stolen ? '가 점령 중 (원래 주인 ' + G.SCHOOLS[h.originalOwner].name + ')' : '') + ' · 누르면 구역 상세'));
-    g.appendChild(svgEl('circle', { 'class': 'dot-hit', r: 15 }));
+    g.appendChild(svgEl('rect', { 'class': 'dot-hit', x: -8, y: -10, width: 16, height: 18 }));
     // 크림 헤일로로 교전 클러스터나 어두운 점령색 위에서도 본진 핀이 선명하게 분리
     g.appendChild(svgEl('rect', { 'class': 'dot-halo', x: -9.5, y: -11, width: 19, height: 20.5, rx: 2 }));
     // 픽셀 성곽(본진) 톱니 지붕
@@ -295,12 +295,34 @@
     return makeHqDot(hid);
   }
 
-  /* ---------- 교전 클러스터 중심 선택 — 35개 본진 핀 전체와 겹치지 않는 구역 내부 최적점 ---------- */
-  function clusterCenterFor(z, m, totalH) {
+  /* ---------- 교전 클러스터 중심 선택 — 35개 본진 핀 + 25개 구 이름표 모두 회피 ---------- */
+  function getGuLabelBoxes() {
+    var boxes = [];
+    Object.keys(guLabelEls).forEach(function (gu) {
+      var item = guLabelEls[gu];
+      if (!item || !item.el) return;
+      var x0, y0, x1, y1;
+      try {
+        var b = item.el.getBBox();
+        if (b && b.width > 0 && b.height > 0) {
+          x0 = b.x - 4; y0 = b.y - 4; x1 = b.x + b.width + 4; y1 = b.y + b.height + 4;
+        }
+      } catch (e) {}
+      if (x0 == null) {
+        var p = item.pos;
+        var w = p.fs * item.len * 1.05 + 8, h = p.fs * 1.2 + 8;
+        x0 = p.x - w / 2; y0 = p.y - h / 2; x1 = p.x + w / 2; y1 = p.y + h / 2;
+      }
+      boxes.push([x0, y0, x1, y1]);
+    });
+    return boxes;
+  }
+
+  function clusterCenterFor(z, m, totalH, guBoxes) {
     var geo = zoneGeo[z.id];
     var bb = z.bbox;
-    // 자기 구역뿐 아니라 인접 구역 본진 핀(전체 35개 중 반경 내)까지 모두 회피
-    var pad = Math.max(m.hw, totalH / 2, 24) + 28;
+    // 자기 구역뿐 아니라 인접 구역 본진 핀(전체 35개 중 반경 내) + 25개 구 이름표 모두 회피
+    var pad = Math.max(m.hw, totalH / 2, 24) + 32;
     var hqPts = [];
     G.HQ_LIST.forEach(function (hq) {
       var p = hq.pos;
@@ -308,9 +330,15 @@
         hqPts.push(p);
       }
     });
-    if (!hqPts.length) return { x: geo.vc[0], y: geo.vc[1], clear: true };
+    var nearGus = [];
+    (guBoxes || []).forEach(function (gb) {
+      if (gb[2] >= bb[0] - pad && gb[0] <= bb[0] + bb[2] + pad && gb[3] >= bb[1] - pad && gb[1] <= bb[1] + bb[3] + pad) {
+        nearGus.push(gb);
+      }
+    });
+    if (!hqPts.length && !nearGus.length) return { x: geo.vc[0], y: geo.vc[1], clear: true };
     var cands = [[geo.vc[0], geo.vc[1]]];
-    var N = 11;
+    var N = 13;
     for (var i = 0; i < N; i++) {
       for (var j = 0; j < N; j++) {
         var px = bb[0] + bb[2] * (i + 0.5) / N;
@@ -318,22 +346,33 @@
         if (pointInPoly(px, py, geo.pts)) cands.push([px, py]);
       }
     }
-    var hwNeed = Math.max(m.hw, m.clashF * 0.80) + 15;
+    var clHw = Math.max(m.hw, m.clashF * 0.78);
+    var clHh = totalH / 2 + m.clashF * 0.14;
+    var hwNeed = clHw + 15;
     var hhTop = totalH / 2 + 16;   // 아래쪽 본진 핀의 성곽 톱니(-10)까지 여유
     var hhBot = totalH / 2 + 18;   // 위쪽 본진 핀의 하단(+7) + 이모지 여유
     var best = null;
     for (var k = 0; k < cands.length; k++) {
       var cx = cands[k][0], cy = cands[k][1];
-      var overlapsHq = false;
+      var overlaps = false;
       var dHq = Infinity;
       for (var h = 0; h < hqPts.length; h++) {
         var dx = Math.abs(cx - hqPts[h][0]);
         var dySigned = cy - hqPts[h][1];
         var dy = Math.abs(dySigned);
         var hhNeed = dySigned < 0 ? hhTop : hhBot;
-        if (dx < hwNeed && dy < hhNeed) overlapsHq = true;
+        if (dx < hwNeed && dy < hhNeed) overlaps = true;
         var dd = Math.hypot(dx, dy);
         if (dd < dHq) dHq = dd;
+      }
+      // 25개 구 이름표 박스 비겹침 검사
+      var cx0 = cx - clHw - 2, cy0 = cy - clHh - 2, cx1 = cx + clHw + 2, cy1 = cy + clHh + 2;
+      for (var g = 0; g < nearGus.length; g++) {
+        var gb = nearGus[g];
+        if (cx0 < gb[2] && gb[0] < cx1 && cy0 < gb[3] && gb[1] < cy1) {
+          overlaps = true;
+          break;
+        }
       }
       // 폴리곤 경계까지의 거리
       var dEdge = Infinity;
@@ -342,9 +381,9 @@
         var de = distToSeg(cx, cy, a[0], a[1], b[0], b[1]);
         if (de < dEdge) dEdge = de;
       }
-      // 35개 본진 핀 비겹침이 최우선, 그 다음 경계 여유
-      var score = (overlapsHq ? -10000 : 0) + Math.min(dEdge, geo.r) * 2.4 + Math.min(dHq, Math.hypot(hwNeed, hhBot) + 14) * 0.9;
-      if (!best || score > best.score) best = { x: cx, y: cy, clear: !overlapsHq, score: score };
+      // 35개 본진 핀 + 25개 구 이름표 비겹침이 최우선, 그 다음 경계 여유
+      var score = (overlaps ? -10000 : 0) + Math.min(dEdge, geo.r) * 2.4 + Math.min(dHq, Math.hypot(hwNeed, hhBot) + 14) * 0.8;
+      if (!best || score > best.score) best = { x: cx, y: cy, clear: !overlaps, score: score };
     }
     return best || { x: geo.vc[0], y: geo.vc[1], clear: false };
   }
@@ -353,21 +392,21 @@
     if (k >= 0.999) return m;
     return {
       tier: m.tier, maxRows: m.maxRows,
-      clashF: Math.max(8.5, m.clashF * k),
-      badgeF: Math.max(6, m.badgeF * k),
-      badgeH: m.badgeH ? Math.max(8, m.badgeH * k) : 0,
+      clashF: Math.max(7.5, m.clashF * k),
+      badgeF: Math.max(5.5, m.badgeF * k),
+      badgeH: m.badgeH ? Math.max(7, m.badgeH * k) : 0,
       badgeW: m.badgeW * k,
-      barW: Math.max(12, m.barW * k),
-      barH: Math.max(2, m.barH * k),
-      rowH: Math.max(3.6, m.rowH * k),
-      rowGap: Math.max(1.2, m.rowGap * k),
-      gap: Math.max(1, m.gap * k),
+      barW: Math.max(11, m.barW * k),
+      barH: Math.max(1.8, m.barH * k),
+      rowH: Math.max(3.2, m.rowH * k),
+      rowGap: Math.max(1, m.rowGap * k),
+      gap: Math.max(0.8, m.gap * k),
       hw: m.hw * k, hh: m.hh * k
     };
   }
 
   /* ---------- 교전 클러스터 (SVG · 구역 폴리곤 clipPath 안에만 렌더) ---------- */
-  function makeBattleClusterSvg(z) {
+  function makeBattleClusterSvg(z, guBoxes) {
     var st = state.zones[z.id];
     var attackers = G.gaugeList('land', z.id);
     var focusHq = null;
@@ -388,14 +427,14 @@
     var geo = zoneGeo[z.id];
     var m0 = clusterMetrics(geo.r);
     var rows = attackers.slice(0, m0.maxRows);
-    // 좁은 구역에서 35개 본진 핀과 절대 겹치지 않도록 필요 시 클러스터 크기를 단계적으로 축소
-    var scales = [1, 0.82, 0.68, 0.56];
+    // 좁은 구역에서 35개 본진 핀 + 25개 구 이름표와 절대 겹치지 않도록 필요 시 단계적으로 축소
+    var scales = [1, 0.82, 0.68, 0.56, 0.46, 0.38];
     var m = m0, totalH = 0, ctr = null;
     for (var si = 0; si < scales.length; si++) {
       var ms = scaleMetrics(m0, scales[si]);
       var barsH = rows.length ? rows.length * ms.rowH + (rows.length - 1) * ms.rowGap : 0;
       var th = ms.clashF + (ms.badgeH ? ms.gap + ms.badgeH : 0) + (rows.length ? ms.gap + barsH : 0);
-      var cTry = clusterCenterFor(z, ms, th);
+      var cTry = clusterCenterFor(z, ms, th, guBoxes);
       m = ms; totalH = th; ctr = cTry;
       if (cTry.clear) break;
     }
@@ -499,12 +538,13 @@
     overlay.innerHTML = '';
     layer.dots.innerHTML = '';
     layer.clusters.innerHTML = '';
+    var guBoxes = getGuLabelBoxes();
     G.ZONES.forEach(function (z) {
       var st = state.zones[z.id];
       // 본진 핀은 점령 전·교전 중·점령 후 항상 최상단 레이어에 표시
       z.hqs.forEach(function (hid) { layer.dots.appendChild(makeHqDot(hid)); });
       if (G.isContestedZone(z.id)) {
-        layer.clusters.appendChild(makeBattleClusterSvg(z));
+        layer.clusters.appendChild(makeBattleClusterSvg(z, guBoxes));
       } else if (z.hqs.length === 0 && st.owner) {
         overlay.appendChild(makeLandBadge(z, st.owner));
       }
