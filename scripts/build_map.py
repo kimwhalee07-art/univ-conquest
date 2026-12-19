@@ -183,7 +183,45 @@ for u in UNIS:
         "hqId": "hq-" + u[0],
     })
 
-data = {"width": W, "height": H, "zones": out_zones, "universities": out_unis}
+# 서울 25개 자치구 굵은 경계선 레이어 — 같은 구에 속한 생활권 조각들의 합집합 외곽선
+# (구역 path와 같은 4px 격자·같은 단순화 도형에서 나오므로 생활권 경계와 정확히 겹친다)
+gu_geoms = {}
+for z in zones:
+    gu_geoms.setdefault(z["gu"], []).append(z["geom"])
+
+out_gu_borders = []
+for f in geo["features"]:
+    gu = f["properties"]["name"]
+    if gu not in gu_geoms:
+        continue
+    g = unary_union(gu_geoms[gu])
+    if isinstance(g, MultiPolygon):
+        g = max(g.geoms, key=lambda p: p.area)
+    path = geom_to_path(g)
+    c = g.centroid
+    if not g.contains(c) or g.geom_type != "Polygon":
+        c = g.representative_point()
+    cx, cy = proj(c.x, c.y)
+    minxa, minya, maxxa, maxya = g.bounds
+    x1, y1 = proj(minxa, maxya)
+    x2, y2 = proj(maxxa, minya)
+    out_gu_borders.append({
+        "gu": gu,
+        "path": path,
+        "center": [round(cx, 1), round(cy, 1)],
+        "bbox": [round(x1, 1), round(y1, 1), round(x2 - x1, 1), round(y2 - y1, 1)],
+        "area": round(g.area * 1e6, 1),
+        "zoneCount": len(gu_geoms[gu]),
+    })
+
+# 자치구가 2개 이상 생활권으로 쪼개진 구 — 대표 라벨(구 이름)이 특히 필요한 구
+SPLIT_GUS = [g for g in out_gu_borders if g["zoneCount"] >= 2]
+
+print("gu_borders", len(out_gu_borders), "split", len(SPLIT_GUS), [g["gu"] for g in SPLIT_GUS])
+for gb in out_gu_borders:
+    print(f"  {gb['gu']:6s} zones={gb['zoneCount']} bbox={gb['bbox']} center={gb['center']}")
+
+data = {"width": W, "height": H, "zones": out_zones, "universities": out_unis, "gu_borders": out_gu_borders}
 
 os.makedirs(os.path.join(BASE, "js"), exist_ok=True)
 with open(os.path.join(BASE, "data", "zones.json"), "w", encoding="utf-8") as f:

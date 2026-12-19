@@ -137,3 +137,43 @@
 - 좁은 구역(서대문 연세권·성북 고려권/성신권·동작 중앙권·마포 서강권·광진 건국권 등)은 폴리곤 안에 ⚔️·배지·미니 게이지가 들어가면 생활권 이름표까지는 자리가 없어 이름표를 숨김(교전 클러스터가 우선). 확대해도 동일 비율이며, 클러스터 안 주인 배지로 소유 학교는 확인 가능.
 - 모바일은 지도가 화면 폭을 다 쓰므로 확대 버튼이 지도 오른쪽 가장자리(강동구 일부) 위에 겹쳐 뜸 — 드래그/확대로 비켜 볼 수 있음(지도 앱 관례).
 - 지시선은 캔버스 좌표 기준으로 이름표(HTML) 실측 위치에서 계산되므로 폰트 로드·창 크기 변경 때마다 `layoutMap()`이 재계산.
+
+---
+
+# 3차 피드백 반영 — 서울 25개 자치구 굵은 경계선 · 자치구 대표 이름표
+
+- **반영일**: 2026-12-19 (Asia/Seoul) · 커밋 (이 작업 커밋) → main → Vercel 자동 배포
+- **라이브**: https://univ-conquest.vercel.app (HTTP 200)
+- **검수 스크립트**: `scripts/qa_gu_borders.py` (신규) — 라이브 URL 대상
+
+## 1. 반영 스펙 대조표
+
+| 요구 스펙 | 구현 | 라이브 검증 |
+|---|---|---|
+| 1) 서울 25개 자치구 굵은 경계선 레이어 — 생활권 분할선 위에 `stroke-width` 2.5~3px · `#2B2520` | `scripts/build_map.py`가 자치구별 생활권 조각 합집합 외곽선 25개(`gu_borders`)를 같은 4px 격자로 생성 → `g.gu-border-layer > path.gu-border` (`fill:none; stroke:#2B2520; stroke-width:3; pointer-events:none; shape-rendering:crispEdges`)를 구역 path 위·이름표 아래에 배치. 자치구 경계와 생활권 경계는 도형 대칭차 최대 5.5unit²(사실상 동일) | `path.gu-border` 25개, computed `stroke-width 3px`·`rgb(43,37,32)`·`pointer-events none` PASS |
+| 생활권 분할선은 얇은 선·점선으로 구분 | `#seoulMap path.zone` — `stroke-width:1.15`·`stroke-opacity:.55`·`stroke-dasharray:3.2 2.4`(점선). 선택·보호막·점령 연출 외곽선은 굵은 경계선 위 별도 레이어(`path.zone-outline.selected/.shielded/.flash`)로 이동 | zone `1.15px` < gu-border `3px`, dashed PASS / 보호막(서강)·선택 외곽선 표시 PASS |
+| 2) 자치구 이름 25개 전체 — 쪼개진 9개 구(서대문·성북·마포·노원·동대문·동작·광진·종로·서초) 이름이 빠지지 않고 보이게, 대표 라벨 | `text.gu-label` 25개(Galmuri11 700 · `#1E1A16` · 크림 헤일로 `#FFFDF7` 4.6px). 대학 없는 10개 구(강동·강남·영등포·금천·구로·강서·양천·은평·강북·중랑)는 기존 구역 이름표를 대표 라벨로 승격(`data-gu`), 나머지 15개 구는 `GU_LABEL_LAYOUT` 배치표(x, y, 글자크기 14~20)로 고정 배치 — 교전 ⚔️ 클러스터·본진 도트·생활권 이름표와 겹침 0이 되는 자리를 최적화(실측 Galmuri 글자 폭 기준) | 자치구 라벨 25/25 표시 · 9개 분할 구 전부 표시 PASS · 라벨끼리/생활권 이름표/클러스터 배지·게이지/본진 도트 겹침 모두 **0** PASS · 자기 자치구 폴리곤 내부 PASS · 최소 글자크기 14(viewBox) PASS |
+| 교전 ⚔️ 클러스터와 겹치지 않게 위치·크림 헤일로 처리 | 위 배치표: 클러스터(배지·미니 게이지) 사각영역·HQ 도트·표시 중인 생활권 이름표를 장애물로 두고 최대 여유 자리 선택. `서대문구` 자리는 겹치던 좁은 `홍은` 생활권 이름표 1개를 양보(`GU_LABEL_SUPPRESS`) | 화면 픽셀 좌표 검사 0건 겹침 PASS |
+
+## 2. 자동 검증 결과 (라이브)
+
+- `scripts/qa_gu_borders.py` — **45 / 45 PASS** (데스크톱 1440×900 · 모바일 390×844)
+- `scripts/qa_feedback2.py` — 56 / 56 PASS
+- `scripts/qa_live_check.py` — 36 / 36 PASS
+- `scripts/test_ui.py` — 27 / 27 PASS
+- `scripts/test_logic.py` — 66 / 66 PASS
+- 콘솔 에러 0건, 가로 넘침 0건 (1440·390 모두 `scrollWidth == clientWidth`)
+
+## 3. 3차 라이브 스크린샷 (Vercel URL 실측 · `shots/`)
+
+| 화면 | 파일 |
+|---|---|
+| 데스크톱 메인 (25개 자치구 굵은 경계선 + 구 이름) | `live_r3_desktop_main.png` |
+| 데스크톱 160% / 256% 확대 | `live_r3_desktop_zoom160.png`, `live_r3_desktop_zoom256.png` |
+| 모바일 메인 100% | `live_r3_mobile_main.png` |
+| 모바일 256% 확대 (중앙 / 동쪽 / 서쪽) | `live_r3_mobile_zoom256.png`, `live_r3_mobile_zoom256_east.png`, `live_r3_mobile_zoom256_west.png` |
+
+## 4. 참고 · 한계
+- 자치구 대표 라벨은 데스크톱·모바일 같은 viewBox 좌표·글자크기(14~20)를 쓴다. 모바일 100%에서는 지도가 348px 폭이라 글자가 작게 보이고(기존 생활권 라벨과 동일 비율), 256% 확대에서 또렷하게 읽힌다.
+- 좁은 4개 구(광진 14 · 성북 15 · 동대문 15 · 동작 15)는 20까지 키우면 클러스터·이름표와 부딪혀 14~15로 두었다. `서대문구`는 `홍은` 생활권 이름표 자리를 대신한다.
+- 라벨 배치표는 초기 시드(교전 8구역) 기준이다. 사용자가 공격해 교전 구역이 바뀌면 새 교전 클러스터가 라벨과 겹칠 수 있다(구역 선택 시엔 클러스터가 우선).

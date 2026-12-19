@@ -46,11 +46,16 @@
   var MAP_BBOX = { x0: 32, x1: 968, y0: 32, y1: 800 };
   var ZOOM_MAX = 3.8;
   var ZOOM_STEP = 1.6;
+  // 자치구 대표 라벨은 데스크톱·모바일 같은 viewBox 좌표·글자 크기 배치를 그대로 쓴다
+  // (모바일은 지도가 작게 그려지므로 256% 확대로 읽고, 100%에서도 25개 구 이름이 모두 보인다)
+  var NARROW_K = 1;
 
   var zoneGeo = {};      // zoneId -> { pts, vc:[x,y], r(내접 반지름) }
   var pathEls = {};
   var labelEls = {};
-  var layer = { labels: null, dots: null, clusters: null };
+  var guLabelEls = {};   // gu -> { el, pos:{x,y,fs}, promoted }
+  var guGeo = {};        // gu -> { pts, bbox, zones }
+  var layer = { guBorders: null, outline: null, labels: null, guLabels: null, dots: null, clusters: null };
   var uniBadges = {};    // schoolId -> button
   var leaderEls = {};    // schoolId -> { halo, line }
   var zoom = { scale: 1, tx: 0, ty: 0 };
@@ -167,14 +172,30 @@
       els.seoulMap.appendChild(p);
       pathEls[z.id] = p;
     });
+
+    // 서울 25개 자치구 굵은 경계선 — 생활권 분할선 위에 덧그려 원래 자치구 구역이 한눈에 보이게
+    layer.guBorders = svgEl('g', { 'class': 'gu-border-layer' });
+    (MAP.gu_borders || []).forEach(function (gb) {
+      var p = svgEl('path', { d: gb.path, 'class': 'gu-border', 'data-gu': gb.gu });
+      layer.guBorders.appendChild(p);
+    });
+    els.seoulMap.appendChild(layer.guBorders);
+
+    // 선택 · 보호막 · 점령 연출 외곽선 — 굵은 자치구 경계 위에 표시되는 별도 레이어
+    layer.outline = svgEl('g', { 'class': 'zone-outline-layer' });
+    els.seoulMap.appendChild(layer.outline);
+
     layer.labels = svgEl('g', { 'class': 'zone-label-layer' });
+    layer.guLabels = svgEl('g', { 'class': 'gu-label-layer' });
     layer.dots = svgEl('g', { 'class': 'hq-dot-layer' });
     layer.clusters = svgEl('g', { 'class': 'cluster-layer' });
     els.seoulMap.appendChild(layer.labels);
+    els.seoulMap.appendChild(layer.guLabels);
     els.seoulMap.appendChild(layer.dots);
     els.seoulMap.appendChild(layer.clusters);
 
     G.ZONES.forEach(function (z) { buildZoneLabel(z); });
+    buildGuLabels();
   }
 
   /* ---------- 구역(자치구·생활권) 이름표 ---------- */
@@ -209,9 +230,12 @@
     var geo = zoneGeo[z.id];
     var text = zoneShortName(z);
     var len = Math.max(1, text.length);
+    // 대학이 없는 자치구는 구역 이름표 자체가 자치구 대표 라벨(굵은 경계선과 같은 톤)을 겸한다
+    var isGuLabel = (z.unis.length === 0 && z.gu === text);
     var bb = z.bbox;
     var fs0 = Math.min(bb[2] * 0.84 / len, bb[3] * 0.34);
     fs0 = Math.max(9, Math.min(fs0, 20));
+    if (isGuLabel) fs0 = Math.max(9, Math.min(fs0 * NARROW_K, 20 * NARROW_K));
     var hqPts = z.hqs.map(function (hid) { return G.HQS[hid].pos; });
     var cm = clusterMetrics(geo.r);
     var R = geo.r;
@@ -281,9 +305,11 @@
         contestedByRows[rc] = spot;
       }
     }
-    var el = svgEl('text', { 'class': 'zone-label', 'font-size': fs0 }, text);
+    var el = svgEl('text', { 'class': 'zone-label' + (isGuLabel ? ' gu-label' : ''), 'font-size': fs0 }, text);
+    if (isGuLabel) el.setAttribute('data-gu', z.gu);
     layer.labels.appendChild(el);
-    labelEls[z.id] = { el: el, calm: calm, contestedByRows: contestedByRows };
+    labelEls[z.id] = { el: el, calm: calm, contestedByRows: contestedByRows, len: len, text: text, promoted: isGuLabel };
+    if (isGuLabel) guLabelEls[z.gu] = { el: el, gu: z.gu, len: len, promoted: true, zoneId: z.id };
   }
   function applyLabelState(z) {
     var L = labelEls[z.id];
@@ -296,10 +322,178 @@
       pos = L.calm;
     }
     if (!pos) { L.el.classList.add('hidden'); return; }
+    if (L.suppressed) { L.el.classList.add('hidden'); return; }
     L.el.classList.remove('hidden');
     L.el.setAttribute('x', pos.x.toFixed(1));
     L.el.setAttribute('y', pos.y.toFixed(1));
     L.el.setAttribute('font-size', pos.fs.toFixed(1));
+  }
+
+  /* ---------- 서울 25개 자치구 대표 라벨 (서대문구 · 성북구 · 마포구 · 노원구 …) ---------- */
+  // 자치구 대표 라벨 배치표 — [x, y, 글자크기] (viewBox 좌표 · 좁은 화면은 NARROW_K 배율)
+  // 대학이 없는 10개 구(강동·강남·영등포·금천·구로·강서·양천·은평·강북·중랑)는 기존 구역 이름표를
+  // 자치구 대표 라벨로 승격해 따로 두지 않는다. 아래 15개 구만 새 대표 라벨을 배치한다.
+  var GU_LABEL_LAYOUT = {
+    '중구': [518.4, 426.8, 20],
+    '동대문구': [697.8, 398.4, 15],
+    '광진구': [758.7, 463.4, 14],
+    '성동구': [658.3, 454.5, 19],
+    '용산구': [488.0, 534.0, 20],
+    '도봉구': [629.1, 100.0, 20],
+    '서대문구': [428.9, 353.0, 16],
+    '동작구': [491.0, 601.9, 15],
+    '종로구': [493.0, 301.0, 20],
+    '관악구': [492.5, 702.5, 20],
+    '성북구': [548.5, 326.9, 15],
+    '노원구': [718.6, 128.5, 20],
+    '마포구': [316.0, 411.5, 20],
+    '송파구': [844.3, 621.2, 20],
+    '서초구': [684.4, 732.7, 20]
+  };
+  // 자치구 대표 라벨이 들어가는 자리에 있던 좁은 생활권 이름표는 대표 라벨에 자리를 내준다
+  var GU_LABEL_SUPPRESS = { '서대문구': ['seodaemun-chugye'] };
+  function rectsOverlap(a, b, pad) {
+    pad = pad || 0;
+    return a[0] < b[0] + b[2] + pad && b[0] < a[0] + a[2] + pad && a[1] < b[1] + b[3] + pad && b[1] < a[1] + a[3] + pad;
+  }
+  function rectInsidePolyStrong(cx, cy, w, h, poly) {
+    var dx = w / 2 * 0.92, dy = h / 2 * 0.92;
+    var probes = [[0, 0], [-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy], [0, -dy], [0, dy], [-dx, 0], [dx, 0]];
+    for (var i = 0; i < probes.length; i++) {
+      if (!pointInPoly(cx + probes[i][0], cy + probes[i][1], poly)) return false;
+    }
+    return true;
+  }
+  function clearOfBorder(cx, cy, poly) {
+    var d = Infinity;
+    for (var i = 0, n = poly.length; i < n; i++) {
+      var a = poly[i], b = poly[(i + 1) % n];
+      var dd = distToSeg(cx, cy, a[0], a[1], b[0], b[1]);
+      if (dd < d) d = dd;
+    }
+    return d;
+  }
+  function currentLabelSpot(z) {
+    var L = labelEls[z.id];
+    if (!L) return null;
+    if (G.isContestedZone(z.id)) {
+      var rows = Math.max(1, clusterRowsFor(z));
+      return L.contestedByRows[rows] || null;
+    }
+    return L.calm;
+  }
+  function buildGuLabels() {
+    var gus = (MAP.gu_borders || []).slice();
+    gus.forEach(function (gb) {
+      guGeo[gb.gu] = { pts: parsePoly(gb.path), bbox: gb.bbox, zones: G.GU_ZONES[gb.gu] || [] };
+    });
+    // 장애물: 현재 표시되는 구역(생활권) 이름표 · 교전 클러스터 · 본진 도트
+    var soft = [], hard = [];
+    G.ZONES.forEach(function (z) {
+      var L = labelEls[z.id];
+      var pos = currentLabelSpot(z);
+      if (pos && L) {
+        var w = pos.fs * L.len * 0.95, h = pos.fs * 1.1;
+        soft.push([pos.x - w / 2, pos.y - h / 2, w, h]);
+      }
+      var geo = zoneGeo[z.id];
+      if (G.isContestedZone(z.id)) {
+        var cm = clusterMetrics(geo.r);
+        var rows = Math.max(1, clusterRowsFor(z));
+        var barsH = rows * cm.rowH + (rows - 1) * cm.rowGap;
+        var totalH = cm.clashF + (cm.badgeH ? cm.gap + cm.badgeH : 0) + (rows ? cm.gap + barsH : 0);
+        var hh = Math.min(totalH / 2, cm.hh);
+        hard.push([geo.vc[0] - cm.hw, geo.vc[1] - hh, cm.hw * 2, hh * 2]);
+      }
+      z.hqs.forEach(function (hid) {
+        var p = G.HQS[hid].pos;
+        hard.push([p[0] - 9, p[1] - 9, 18, 18]);
+      });
+    });
+    // 좁은 자치구부터 자리를 잡아 넓은 구가 남는 자리를 쓰게 한다
+    Object.keys(GU_LABEL_SUPPRESS).forEach(function (gu) {
+      GU_LABEL_SUPPRESS[gu].forEach(function (zid) { if (labelEls[zid]) labelEls[zid].suppressed = true; });
+    });
+    var pending = gus.filter(function (gb) { return !guLabelEls[gb.gu]; });
+    pending.sort(function (a, b) { return (a.bbox[2] * a.bbox[3]) - (b.bbox[2] * b.bbox[3]); });
+    var placed = [];
+    pending.forEach(function (gb) {
+      var p = guGeo[gb.gu], len = gb.gu.length, bb = gb.bbox;
+      var fixed = GU_LABEL_LAYOUT[gb.gu];
+      if (fixed) {
+        var fsF = Math.min(20 * NARROW_K, fixed[2] * NARROW_K);
+        var wF = fsF * len * 0.95, hF = fsF * 1.1;
+        var resF = { x: fixed[0], y: fixed[1], fs: fsF, box: [fixed[0] - wF / 2, fixed[1] - hF / 2, wF, hF] };
+        placed.push(resF.box);
+        var elF = svgEl('text', {
+          'class': 'gu-label', 'font-size': resF.fs.toFixed(1), 'data-gu': gb.gu,
+          x: resF.x.toFixed(1), y: resF.y.toFixed(1)
+        }, gb.gu);
+        layer.guLabels.appendChild(elF);
+        guLabelEls[gb.gu] = { el: elF, gu: gb.gu, len: len, promoted: false, pos: resF };
+        return;
+      }
+      var fsBase = clamp(Math.min(bb[2] * 0.86 / len, bb[3] * 0.30), 11, 20) * NARROW_K;
+      var result = null;
+      var scales = [1, 0.88, 0.77, 0.66];
+      // strict: 생활권 이름표까지 피함 → 자리가 없으면 교전 클러스터·도트만 피하고 이름표와 겹침 허용
+      for (var strict = 1; strict >= 0 && !result; strict--) {
+        for (var si = 0; si < scales.length && !result; si++) {
+          var fs = Math.max(9, fsBase * scales[si]);
+          var w = fs * len * 0.95, h = fs * 1.1;
+          var best = null;
+          var step = 4;
+          var x0 = bb[0] + w / 2, x1 = bb[0] + bb[2] - w / 2, y0 = bb[1] + h / 2, y1 = bb[1] + bb[3] - h / 2;
+          for (var y = y0; y <= y1; y += step) {
+            for (var x = x0; x <= x1; x += step) {
+              if (!pointInPoly(x, y, p.pts)) continue;
+              if (!rectInsidePolyStrong(x, y, w, h, p.pts)) continue;
+              var box = [x - w / 2, y - h / 2, w, h];
+              var bad = false, k;
+              for (k = 0; k < hard.length; k++) if (rectsOverlap(box, hard[k], 4)) { bad = true; break; }
+              if (bad) continue;
+              for (k = 0; k < placed.length; k++) if (rectsOverlap(box, placed[k], 5)) { bad = true; break; }
+              if (bad) continue;
+              if (strict) {
+                for (k = 0; k < soft.length; k++) if (rectsOverlap(box, soft[k], 3)) { bad = true; break; }
+                if (bad) continue;
+              }
+              var score = clearOfBorder(x, y, p.pts) - (w + h) * 0.25;
+              if (!best || score > best.score) best = { x: x, y: y, fs: fs, score: score, box: box };
+            }
+          }
+          if (best) result = best;
+        }
+      }
+      if (!result) {
+        var c = gb.center;
+        var fs2 = Math.max(9, fsBase * 0.6), w2 = fs2 * len * 0.95, h2 = fs2 * 1.1;
+        result = { x: c[0], y: c[1], fs: fsBase, box: [c[0] - w2 / 2, c[1] - h2 / 2, w2, h2] };
+      }
+      placed.push(result.box);
+      var el = svgEl('text', {
+        'class': 'gu-label', 'font-size': result.fs.toFixed(1), 'data-gu': gb.gu,
+        x: result.x.toFixed(1), y: result.y.toFixed(1)
+      }, gb.gu);
+      layer.guLabels.appendChild(el);
+      guLabelEls[gb.gu] = { el: el, gu: gb.gu, len: len, promoted: false, pos: result };
+    });
+  }
+
+  /* ---------- 선택 · 보호막 · 점령 연출 외곽선 (굵은 자치구 경계 위) ---------- */
+  function syncZoneOutlines() {
+    if (!layer.outline) return;
+    while (layer.outline.firstChild) layer.outline.removeChild(layer.outline.firstChild);
+    G.ZONES.forEach(function (z) {
+      var path = pathEls[z.id];
+      var st = state.zones[z.id];
+      var cls = [];
+      if (ui.selectedZone === z.id) cls.push('selected');
+      if (G.isShielded(st.shieldUntil)) cls.push('shielded');
+      if (path.classList.contains('flash')) cls.push('flash');
+      if (!cls.length) return;
+      layer.outline.appendChild(svgEl('path', { d: z.path, 'class': 'zone-outline ' + cls.join(' '), 'data-outline-zone': z.id }));
+    });
   }
 
   /* ---------- 본진 픽셀 도트 핀 ---------- */
@@ -460,6 +654,7 @@
         if (z.hqs.length === 0 && st.owner) overlay.appendChild(makeLandBadge(z, st.owner));
       }
     });
+    syncZoneOutlines();
     updateBadgeStates();
   }
 
@@ -1475,7 +1670,8 @@
           path.classList.remove('flash');
           void path.getBoundingClientRect();
           path.classList.add('flash');
-          setTimeout(function () { path.classList.remove('flash'); }, 1900);
+          syncZoneOutlines();
+          setTimeout(function () { path.classList.remove('flash'); syncZoneOutlines(); }, 1900);
         }
         var bigText, msg;
         if (ev.target === 'land') {
@@ -1705,7 +1901,18 @@
       getZoom: function () { return { scale: zoom.scale, tx: zoom.tx, ty: zoom.ty }; },
       getLayout: function () { return layout; },
       getGeo: function () { return zoneGeo; },
-      getLabels: function () { return Object.keys(labelEls).map(function (id) { var L = labelEls[id]; return { id: id, text: L.el.textContent, calm: !!L.calm, contested: Object.keys(L.contestedByRows || {}).filter(function (k) { return !!L.contestedByRows[k]; }), hidden: L.el.classList.contains('hidden') }; }); }
+      getLabels: function () { return Object.keys(labelEls).map(function (id) { var L = labelEls[id]; return { id: id, text: L.el.textContent, calm: !!L.calm, contested: Object.keys(L.contestedByRows || {}).filter(function (k) { return !!L.contestedByRows[k]; }), hidden: L.el.classList.contains('hidden') }; }); },
+      getGuLabels: function () {
+        return Object.keys(guLabelEls).map(function (gu) {
+          var r = guLabelEls[gu];
+          return {
+            gu: gu, promoted: !!r.promoted,
+            x: Number(r.el.getAttribute('x')), y: Number(r.el.getAttribute('y')),
+            fs: Number(r.el.getAttribute('font-size')),
+            hidden: r.el.classList.contains('hidden')
+          };
+        });
+      }
     };
   }
 
