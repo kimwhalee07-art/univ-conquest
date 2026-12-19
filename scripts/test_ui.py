@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""대학점령 UI 플로우 자동 검증 — 체험 3판 소진→카카오 로그인 일괄 반영, 모바일 실제 탭"""
+import sys, json
+from playwright.sync_api import sync_playwright
+
+URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8765/index.html"
+checks = []
+def ok(name, cond, extra=""):
+    checks.append((name, bool(cond), extra))
+    print(("PASS " if cond else "FAIL ") + name + ((" | " + str(extra)) if extra != "" else ""))
+
+FIXED_ROUND = """
+(() => {
+  const q = (n) => ({ genre: 'arith', genreLabel: '🧮 테스트', type: 'choice', prompt: '1 + 1 = ?', sub: '테스트', options: ['3','2','4','5'], answer: 1, tip: '정답은 2' });
+  window.QuizBank.makeRound = (diff) => ({ diff, questions: [q(1), q(2), q(3)] });
+})();
+"""
+
+def play_round(page, diff):
+    page.wait_for_selector('.diff-card[data-diff="%s"]' % diff, timeout=3000)
+    page.click('.diff-card[data-diff="%s"]' % diff)
+    page.wait_for_selector('.quiz-q', timeout=7000)
+    for i in range(3):
+        page.wait_for_selector('.opt-btn, .odd-cell', timeout=4000)
+        page.locator('.opt-btn, .odd-cell').nth(1).click()
+        page.wait_for_timeout(230)
+    page.wait_for_selector('.result-score', timeout=3000)
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    # ---------- 데스크톱: 비로그인 3판 → 로그인 일괄 반영 ----------
+    ctx = b.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    page.goto(URL, wait_until="networkidle")
+    page.evaluate("localStorage.clear()")
+    page.reload(wait_until="networkidle")
+    page.wait_for_timeout(600)
+    page.evaluate(FIXED_ROUND)
+
+    # 1판
+    page.click("#quizBtn")
+    page.wait_for_timeout(300)
+    play_round(page, "easy")
+    txt = page.inner_text(".result-score")
+    ok("trial round1 result +30P", "+30P" in txt, txt)
+    ok("trial round1 pending 30", page.evaluate("UnivGame.getState().user.pendingPoints") == 30)
+    ok("trial round1 has again button", page.locator('[data-qact="again"]').count() == 1)
+    page.click('[data-qact="again"]')
+    page.wait_for_timeout(250)
+    # 2판
+    play_round(page, "easy")
+    ok("trial round2 pending 60", page.evaluate("UnivGame.getState().user.pendingPoints") == 60)
+    page.click('[data-qact="again"]')
+    page.wait_for_timeout(250)
+    # 3판
+    play_round(page, "easy")
+    ok("trial round3 pending 90", page.evaluate("UnivGame.getState().user.pendingPoints") == 90)
+    ok("trial exhausted → no again button", page.locator('[data-qact="again"]').count() == 0)
+    ok("trial exhausted modal shows accumulated 90P", "90P" in page.inner_text(".result-msg"))
+    page.click('[data-qact="login"]')
+    page.wait_for_timeout(300)
+    ok("login prompt opens auth modal", page.locator("#kakaoTestBtn").count() == 1)
+    ok("login prompt says 일괄 반영 in notice", "일괄 반영" in page.inner_text("#modalBody"))
+    page.click("#kakaoTestBtn")
+    page.wait_for_timeout(500)
+    u = page.evaluate("(()=>{const u=UnivGame.getState().user; return {balance:u.balance,pending:u.pendingPoints,kakao:u.kakao,saved:u.daily.saved}})()")
+    ok("after kakao login pending applied 90", u["balance"] == 90 and u["pending"] == 0 and u["kakao"], u)
+    # 내 학교 선택
+    page.select_option("#schoolSelect", "yonsei")
+    page.wait_for_timeout(200)
+    ok("school select sets mySchool", page.evaluate("UnivGame.getState().user.mySchool") == "yonsei")
+    page.click("#authCloseBtn")
+    page.wait_for_timeout(200)
+    # 로그인 후 1판(상 난이도 30×3=90) → 저축 상한 100 중 90 이미 채움 → 10만 반영
+    page.click("#quizBtn")
+    page.wait_for_timeout(300)
+    play_round(page, "hard")
+    txt = page.inner_text(".result-score")
+    ok("logged-in hard round +90P", "+90P" in txt, txt)
+    u = page.evaluate("(()=>{const u=UnivGame.getState().user; return {balance:u.balance,saved:u.daily.saved,rounds:u.daily.roundsUsed,overflow:u.balance-90}})()")
+    ok("cap 100 → only 10 applied, balance 100", u["balance"] == 100 and u["saved"] == 100 and u["rounds"] == 1, u)
+    ok("result message warns overflow", "상한 초과" in page.inner_text(".result-msg"))
+    page.click('[data-qact="close"]')
+    page.wait_for_timeout(200)
+    # 미인증 상태에서 학교메일 인증 → 5판/200P
+    page.click("#profileBtn")
+    page.wait_for_timeout(300)
+    page.fill("#schoolEmail", "20261234@yonsei.ac.kr")
+    page.wait_for_timeout(150)
+    hint = page.inner_text("#domainHint")
+    ok("email domain auto-match hint", "연세대학교" in hint and "자동 인식" in hint, hint)
+    page.click("#sendCodeBtn")
+    page.wait_for_timeout(350)
+    code = page.inner_text(".test-code b").strip()
+    page.fill("#otpInput", code)
+    page.click("#verifyCodeBtn")
+    page.wait_for_timeout(500)
+    u = page.evaluate("(()=>{const u=UnivGame.getState().user; return {verified:u.verified,gift:u.gifticonTickets,limit:UnivGame.roundLimit(),cap:UnivGame.dailyCap()}})()")
+    ok("verified unlocks 5 rounds/200P/gifticon", u["verified"] and u["gift"] == 1 and u["limit"] == 5 and u["cap"] == 200, u)
+    ok("verified notice shown", "200P" in page.inner_text("#modalBody"))
+    page.click("#gifticonBtn")
+    page.wait_for_timeout(300)
+    ok("gifticon entered", page.evaluate("UnivGame.getState().user.gifticonTickets") == 0)
+    page.click("#authCloseBtn")
+    page.wait_for_timeout(200)
+    # 실제 공격 UI: 빈 구역 '강남구' 열어 100P 투입 → 점령 (balance 100)
+    page.evaluate("UnivApp.openZonePanel('gangnam')")
+    page.wait_for_timeout(300)
+    page.locator('#zonePanelBody button[data-act="attack"][data-type="land"]').click()
+    page.wait_for_timeout(300)
+    page.fill("#spendInput", "100")
+    page.wait_for_timeout(150)
+    pv = page.inner_text("#spendPreview")
+    ok("spend preview shows capture", "점령!" in pv, pv)
+    page.click("#spendConfirm")
+    page.wait_for_timeout(600)
+    st = page.evaluate("(()=>{const s=UnivGame.getState(); return {owner:s.zones.gangnam.owner, bal:s.user.balance, shield:UnivGame.zoneShieldLeft('gangnam')>0}})()")
+    ok("UI attack captures gangnam", st["owner"] == "yonsei" and st["bal"] == 0 and st["shield"], st)
+    ok("capture toast/billboard visible", page.locator(".capture-pop").count() >= 1 or page.locator(".toast").count() >= 1)
+    ok("desktop console errors 0", len(errs) == 0, errs[:3])
+    ctx.close()
+
+    # ---------- 모바일: 실제 탭으로 구역/퀴즈 열기 ----------
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = ctx.new_page()
+    errs2 = []
+    page.on("pageerror", lambda e: errs2.append(str(e)))
+    page.on("console", lambda m: errs2.append(m.text) if m.type == "error" else None)
+    page.goto(URL, wait_until="networkidle")
+    page.evaluate("localStorage.clear()")
+    page.reload(wait_until="networkidle")
+    page.wait_for_timeout(700)
+    # 지도 SVG 경로 실제 탭
+    path = page.locator('path[data-zone="gwanak"]')
+    box = path.bounding_box()
+    page.touchscreen.tap(box["x"] + box["width"] * 0.55, box["y"] + box["height"] * 0.55)
+    page.wait_for_timeout(500)
+    ok("mobile tap opens zone sheet", page.evaluate("document.getElementById('zonePanel').classList.contains('open')"), page.inner_text("#zonePanelTitle"))
+    # 교전 클러스터(⚔️) 실제 탭
+    page.evaluate("document.getElementById('zonePanelClose').click()")
+    page.wait_for_timeout(300)
+    cluster = page.locator('.battle-cluster[data-zone="gwanak"]')
+    cb = cluster.bounding_box()
+    page.touchscreen.tap(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2)
+    page.wait_for_timeout(500)
+    ok("mobile tap on clash cluster opens sheet", page.evaluate("document.getElementById('zonePanel').classList.contains('open')"), page.inner_text("#zonePanelTitle"))
+    page.evaluate("document.getElementById('zonePanelClose').click()")
+    page.wait_for_timeout(300)
+    # 모바일 하단 고정 문제풀기
+    page.click("#quizBtnMobile")
+    page.wait_for_timeout(400)
+    ok("mobile quiz modal opens", page.locator(".diff-card").count() == 3)
+    ok("mobile no horizontal overflow", page.evaluate("document.documentElement.scrollWidth === document.documentElement.clientWidth"))
+    ok("mobile console errors 0", len(errs2) == 0, errs2[:3])
+    ctx.close()
+    b.close()
+
+failed = [c for c in checks if not c[1]]
+print(f"\n{len(checks)-len(failed)}/{len(checks)} passed")
+sys.exit(1 if failed else 0)

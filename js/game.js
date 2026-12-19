@@ -1,0 +1,640 @@
+/* =========================================================
+   대학점령 게임 엔진 — 상태 · 규칙 · 점령/방어 · 랭킹 · 시즌
+   (MVP: 브라우저 localStorage 저장. 서버 동기화 포인트는 docs/Backend_연동.md 참고)
+   ========================================================= */
+window.UnivGame = (function () {
+  'use strict';
+
+  var STORAGE_KEY = 'univ_conquest_state_v4';
+  var STATE_VERSION = 4;
+
+  var RULES = {
+    EMPTY_TARGET: 100,
+    OWNED_TARGET: 200,
+    HQ_TARGET: 2000,
+    HQ_HP: 2000,
+    RECAPTURE_TARGET: 300,
+    SHIELD_MS: 2 * 60 * 60 * 1000,          // 점령 후 2시간 보호막 쿨타임
+    SEASON_AFTER_DOMINION_MS: 72 * 60 * 60 * 1000, // 전 구역 점령 후 72시간
+    RANK_EMPTY: 1,                           // 빈 일반 땅 점령 +1
+    RANK_OWNED: 3,                           // 소유된 일반 땅 뺏기 +3
+    RANK_HQ_STEAL: 10,                       // 남의 본진 뺏기 +10 (+전광판)
+    RANK_HQ_RECAPTURE: 5,                    // 뺏긴 본진 재탈환 +5 (MVP 보너스)
+    TRIAL_ROUNDS: 3,                         // 비로그인 체험 3판
+    DAILY_ROUNDS_UNVERIFIED: 3,              // 카카오 미인증 하루 3판
+    DAILY_ROUNDS_VERIFIED: 5,                // 학교메일 인증 하루 5판
+    DAILY_CAP_UNVERIFIED: 100,               // 미인증 저축 최대 100P
+    DAILY_CAP_VERIFIED: 200                  // 인증 저축 최대 200P
+  };
+
+  var MAP = window.MAP_DATA;
+  var SCHOOLS = {};
+  var SCHOOL_LIST = [];
+  MAP.universities.forEach(function (u) {
+    SCHOOLS[u.id] = u;
+    SCHOOL_LIST.push(u);
+  });
+  var ZONES = MAP.zones.map(function (z) { return Object.assign({}, z); });
+  var ZONE_MAP = {};
+  ZONES.forEach(function (z) { ZONE_MAP[z.id] = z; });
+
+  // 대학별 본진(HQ) — 자기 학교 생활권 구역 안에 배치
+  var HQS = {};
+  var HQ_LIST = [];
+  SCHOOL_LIST.forEach(function (u) {
+    var zone = ZONES.find(function (z) { return z.unis.indexOf(u.id) >= 0; });
+    var hq = {
+      id: u.hqId, schoolId: u.id, zoneId: zone ? zone.id : null,
+      name: u.name + ' 본진', short: u.short, pos: u.pos
+    };
+    HQS[hq.id] = hq;
+    HQ_LIST.push(hq);
+  });
+  // 구역별 본진 목록 & 같은 자치구 생활권 목록
+  ZONES.forEach(function (z) {
+    z.hqs = HQ_LIST.filter(function (h) { return h.zoneId === z.id; }).map(function (h) { return h.id; });
+  });
+  var GU_ZONES = {};
+  ZONES.forEach(function (z) {
+    if (!GU_ZONES[z.gu]) GU_ZONES[z.gu] = [];
+    GU_ZONES[z.gu].push(z.id);
+  });
+
+  var pendingEvents = [];
+  var state = null;
+
+  /* ---------------- 유틸 ---------------- */
+  function kstDate(ts) {
+    var d = new Date((ts || Date.now()) + 9 * 3600 * 1000);
+    return d.toISOString().slice(0, 10);
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function formatDuring(ms) {
+    if (ms < 0) ms = 0;
+    var s = Math.floor(ms / 1000);
+    var h = Math.floor(s / 3600); s -= h * 3600;
+    var m = Math.floor(s / 60); s -= m * 60;
+    return pad2(h) + ':' + pad2(m) + ':' + pad2(s);
+  }
+  function relativeTime(ts) {
+    var diff = Date.now() - ts;
+    if (diff < 60000) return '방금 전';
+    if (diff < 3600000) return Math.floor(diff / 60000) + '분 전';
+    if (diff < 86400000) return Math.floor(diff / 3600000) + '시간 전';
+    return Math.floor(diff / 86400000) + '일 전';
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function badgeHtml(sid) {
+    var s = SCHOOLS[sid];
+    if (!s) return '';
+    return '<span class="fbadge" style="background:' + s.color + '">' + s.short + '</span>';
+  }
+
+  /* ---------------- 초기 시드 ---------------- */
+  function defaultUser() {
+    return {
+      anonTrialUsed: 0,
+      pendingPoints: 0,
+      kakao: false,
+      nickname: null,
+      mySchool: null,
+      verified: false,
+      verifiedEmail: null,
+      verifiedDomain: null,
+      verifiedSchool: null,
+      gifticonTickets: 0,
+      gifticonEntered: false,
+      daily: { date: kstDate(), roundsUsed: 0, saved: 0 },
+      balance: 0
+    };
+  }
+
+  function seedState() {
+    var now = Date.now();
+    var s = {
+      v: STATE_VERSION,
+      season: { id: 1, startedAt: now - 6 * 24 * 3600 * 1000, dominionAt: null, endsAt: null },
+      zones: {},
+      hqs: {},
+      schools: {},
+      billboard: [],
+      feed: [],
+      user: defaultUser()
+    };
+
+    ZONES.forEach(function (z) {
+      s.zones[z.id] = { owner: null, shieldUntil: null, gauges: {} };
+    });
+    HQ_LIST.forEach(function (h) {
+      s.hqs[h.id] = { owner: h.schoolId, originalOwner: h.schoolId, shieldUntil: null, gauges: {} };
+    });
+    SCHOOL_LIST.forEach(function (u) { s.schools[u.id] = { rankPoints: 0, hqStolen: 0 }; });
+
+    // ---- 시즌 누적 랭킹 점수(데모용 시드) ----
+    var rp = {
+      korea: 23, yonsei: 17, snu: 15, skku: 12, cau: 10, sogang: 9, konkuk: 8, ewha: 7,
+      soongsil: 6, sejong: 5, hanyang: 4, kyunghee: 4, hufs: 3, uos: 3, sungshin: 2,
+      kookmin: 2, hongik: 2, dongguk: 2, seoultech: 2, kwangwoon: 1, myongji: 1,
+      sangmyung: 1, swu: 1, sookmyung: 1, duksung: 1, dongduk: 1, sahmyook: 1,
+      seokyeong: 1, hansung: 1, catholic: 1, snue: 1, knsu: 0, chugye: 0, chongshin: 0, puts: 0
+    };
+    Object.keys(rp).forEach(function (k) { if (s.schools[k]) s.schools[k].rankPoints = rp[k]; });
+    s.schools.korea.hqStolen = 1; // 성신여대 본진 점령(시드)
+
+    // ---- 8개 구역: 이미 점령·교전 중인 샘플 상태 ----
+    function setZone(id, owner, shieldMin, gauges) {
+      s.zones[id] = { owner: owner, shieldUntil: shieldMin ? now + shieldMin * 60000 : null, gauges: gauges || {} };
+    }
+    function setHq(id, owner, shieldMin, gauges) {
+      var h = s.hqs[id];
+      h.owner = owner;
+      h.shieldUntil = shieldMin ? now + shieldMin * 60000 : null;
+      h.gauges = gauges || {};
+    }
+
+    // 1) 신촌·연세권: 연세대 땅, 고려대·서강대 교전 중 ⚔️
+    setZone('seodaemun-yonsei', 'yonsei', 0, { korea: 140, sogang: 60 });
+    // 2) 안암·고려권: 고려대 땅 + 고려대 본진에 연세대·서울대 침공 ⚔️
+    setZone('seongbuk-korea', 'korea', 0, { yonsei: 110 });
+    setHq('hq-korea', 'korea', 0, { yonsei: 620, snu: 180 });
+    // 3) 관악·서울대권: 서울대 땅, 중앙대·숭실대 교전 ⚔️
+    setZone('gwanak', 'snu', 0, { cau: 150, soongsil: 90 });
+    setHq('hq-snu', 'snu', 0, { cau: 340 });
+    // 4) 혜화·성균관권: 성균관대 땅 + 본진 교전 ⚔️
+    setZone('jongno-skku', 'skku', 0, { korea: 175 });
+    setHq('hq-skku', 'skku', 0, { korea: 400 });
+    // 5) 신수·서강권: 서강대 땅 + 2시간 보호막 데모(1시간 24분 남음) 🛡️
+    setZone('mapo-sogang', 'sogang', 84, { ewha: 120 });
+    // 6) 화양·건국권: 건국대 땅, 세종대 교전 ⚔️
+    setZone('gwangjin-konkuk', 'konkuk', 0, { sejong: 160 });
+    setHq('hq-konkuk', 'konkuk', 0, { sejong: 150 });
+    // 7) 흑석·중앙권: 중앙대 땅 + 본진 교전 ⚔️
+    setZone('dongjak-cau', 'cau', 0, { soongsil: 130 });
+    setHq('hq-cau', 'cau', 0, { soongsil: 220 });
+    // 8) 돈암·성신권: 고려대가 성신여대 본진을 뺏은 상태 → 성신여대 재탈환 300P 도전 중
+    setZone('seongbuk-sungshin', 'korea', 0, { sungshin: 80 });
+    setHq('hq-sungshin', 'korea', 0, { sungshin: 120 });
+
+    // ---- 전광판 / 피드 시드 ----
+    s.billboard = [
+      { text: '🚨 속보! 고려대가 성신여대 본진을 점령했습니다! (+10점)', cls: 'bb-alert', at: now - 8 * 60000 },
+      { text: '⚔️ 연세대, 안암·고려권 본진에 620P 대형 공세!', cls: '', at: now - 12 * 60000 },
+      { text: '🎓 10초 3문제로 점수를 따서 우리 학교 깃발을 꽂아라!', cls: '', at: now - 60 * 60000 }
+    ];
+    s.feed = [
+      { html: badgeHtml('korea') + '고려대가 성신여대 본진을 점령했다! <b>+10점</b>', cls: 'cap', at: now - 8 * 60000 },
+      { html: badgeHtml('yonsei') + '연세대가 고려대 본진에 <b>620P</b>를 쏟아붓는 중 (목표 2,000)', cls: '', at: now - 12 * 60000 },
+      { html: badgeHtml('sungshin') + '성신여대, 본진 재탈환에 <b>120P</b> 투입 (원래 주인 목표 300P)', cls: '', at: now - 16 * 60000 },
+      { html: badgeHtml('cau') + '중앙대가 관악·서울대권 땅에 <b>150P</b> 공격 중 (목표 200)', cls: '', at: now - 19 * 60000 },
+      { html: badgeHtml('sogang') + '서강대가 신수·서강권에 <b>2시간 보호막</b>을 켰다 🛡️', cls: '', at: now - 23 * 60000 },
+      { html: badgeHtml('yonsei') + '신촌·연세권 방어선 — 고려대 140P · 서강대 60P 교전 중', cls: 'def', at: now - 31 * 60000 }
+    ];
+    return s;
+  }
+
+  /* ---------------- 저장/불러오기 ---------------- */
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.v === STATE_VERSION) {
+          state = parsed;
+          state.user = Object.assign(defaultUser(), state.user || {});
+          state.user.daily = Object.assign({ date: kstDate(), roundsUsed: 0, saved: 0 }, state.user.daily || {});
+          ensureDaily();
+          return state;
+        }
+      }
+    } catch (e) { /* fall through to seed */ }
+    state = seedState();
+    persist();
+    return state;
+  }
+  function ensureDaily() {
+    var today = kstDate();
+    if (!state.user.daily || state.user.daily.date !== today) {
+      state.user.daily = { date: today, roundsUsed: 0, saved: 0 };
+      persist();
+      return true;
+    }
+    return false;
+  }
+  function resetDemo() {
+    state = seedState();
+    pendingEvents = [];
+    persist();
+    return state;
+  }
+
+  /* ---------------- 조회 헬퍼 ---------------- */
+  function getState() { return state; }
+  function getSchool(id) { return SCHOOLS[id] || null; }
+  function getZone(id) { return ZONE_MAP[id] || null; }
+  function isShielded(until) { return !!until && until > Date.now(); }
+  function zoneShieldLeft(zoneId) { var z = state.zones[zoneId]; return z && isShielded(z.shieldUntil) ? z.shieldUntil - Date.now() : 0; }
+  function hqShieldLeft(hqId) { var h = state.hqs[hqId]; return h && isShielded(h.shieldUntil) ? h.shieldUntil - Date.now() : 0; }
+  function landTarget(zoneId) { var z = state.zones[zoneId]; return z.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET; }
+  function hqTargetFor(hq, schoolId) {
+    if (hq.owner !== hq.originalOwner && schoolId === hq.originalOwner) return RULES.RECAPTURE_TARGET;
+    return RULES.HQ_TARGET;
+  }
+  // 본진 체력: 원래 주인 소유일 때 2,000 − 최상위 공격자 게이지
+  function hqHp(hq) {
+    if (hq.owner !== hq.originalOwner) return 0;
+    var max = 0;
+    Object.keys(hq.gauges).forEach(function (sid) { if (sid !== hq.owner && hq.gauges[sid] > max) max = hq.gauges[sid]; });
+    return Math.max(0, RULES.HQ_HP - max);
+  }
+  // 공격 게이지 목록(현재 주인 제외, 내림차순)
+  function gaugeList(type, id) {
+    var obj = type === 'land' ? state.zones[id] : state.hqs[id];
+    if (!obj) return [];
+    var owner = obj.owner;
+    var out = [];
+    Object.keys(obj.gauges || {}).forEach(function (sid) {
+      if (sid === owner) return;
+      var v = obj.gauges[sid] || 0;
+      if (v <= 0) return;
+      var target = type === 'land' ? (obj.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET) : hqTargetFor(obj, sid);
+      out.push({ schoolId: sid, value: v, target: target, pct: Math.min(100, Math.round(v / target * 100)) });
+    });
+    out.sort(function (a, b) { return b.value - a.value; });
+    return out;
+  }
+  function isContestedZone(zoneId) {
+    var z = state.zones[zoneId];
+    if (!z) return false;
+    if (gaugeList('land', zoneId).length > 0) return true;
+    var hqs = ZONE_MAP[zoneId].hqs;
+    for (var i = 0; i < hqs.length; i++) if (gaugeList('hq', hqs[i]).length > 0) return true;
+    return false;
+  }
+  function ownedZoneCount(sid) {
+    var n = 0;
+    Object.keys(state.zones).forEach(function (zid) { if (state.zones[zid].owner === sid) n++; });
+    return n;
+  }
+  function hqStolenCount(sid) {
+    var n = 0;
+    Object.keys(state.hqs).forEach(function (hid) { var h = state.hqs[hid]; if (h.owner === sid && h.originalOwner !== sid) n++; });
+    return n;
+  }
+  function allCapturedCount() {
+    var n = 0;
+    Object.keys(state.zones).forEach(function (zid) { if (state.zones[zid].owner) n++; });
+    return n;
+  }
+  function ranking() {
+    return SCHOOL_LIST.map(function (u) {
+      return {
+        schoolId: u.id, name: u.name, short: u.short, color: u.color,
+        rankPoints: state.schools[u.id] ? state.schools[u.id].rankPoints : 0,
+        ownedZones: ownedZoneCount(u.id),
+        hqStolen: hqStolenCount(u.id)
+      };
+    }).sort(function (a, b) {
+      if (b.rankPoints !== a.rankPoints) return b.rankPoints - a.rankPoints;
+      if (b.ownedZones !== a.ownedZones) return b.ownedZones - a.ownedZones;
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  /* ---------------- 사용자/인증 ---------------- */
+  function roundLimit() { return state.user.verified ? RULES.DAILY_ROUNDS_VERIFIED : RULES.DAILY_ROUNDS_UNVERIFIED; }
+  function dailyCap() { return state.user.verified ? RULES.DAILY_CAP_VERIFIED : RULES.DAILY_CAP_UNVERIFIED; }
+  function roundsLeft() {
+    ensureDaily();
+    if (!state.user.kakao) return Math.max(0, RULES.TRIAL_ROUNDS - state.user.anonTrialUsed);
+    return Math.max(0, roundLimit() - state.user.daily.roundsUsed);
+  }
+  function isLoggedIn() { return !!state.user.kakao; }
+
+  function startRound() {
+    ensureDaily();
+    var u = state.user;
+    if (!u.kakao) {
+      if (u.anonTrialUsed >= RULES.TRIAL_ROUNDS) return { ok: false, reason: 'trial_exhausted' };
+      u.anonTrialUsed += 1;
+    } else {
+      if (u.daily.roundsUsed >= roundLimit()) return { ok: false, reason: 'daily_exhausted' };
+      u.daily.roundsUsed += 1;
+    }
+    persist();
+    return { ok: true, left: roundsLeft() };
+  }
+
+  function completeRound(points) {
+    ensureDaily();
+    var u = state.user;
+    if (!u.kakao) {
+      u.pendingPoints += points;
+      persist();
+      return { applied: 0, pending: u.pendingPoints, overflow: 0, capped: false };
+    }
+    var cap = dailyCap();
+    var remaining = Math.max(0, cap - u.daily.saved);
+    var applied = Math.min(points, remaining);
+    u.balance += applied;
+    u.daily.saved += applied;
+    persist();
+    return { applied: applied, pending: 0, overflow: points - applied, capped: true, cap: cap, saved: u.daily.saved };
+  }
+
+  function loginKakao(profile) {
+    ensureDaily();
+    var u = state.user;
+    u.kakao = true;
+    u.nickname = (profile && profile.nickname) || '체험 학우';
+    var applied = 0, overflow = 0;
+    if (u.pendingPoints > 0) {
+      var cap = dailyCap();
+      var remaining = Math.max(0, cap - u.daily.saved);
+      applied = Math.min(u.pendingPoints, remaining);
+      overflow = u.pendingPoints - applied;
+      u.balance += applied;
+      u.daily.saved += applied;
+      u.pendingPoints = 0;
+    }
+    persist();
+    return { ok: true, applied: applied, overflow: overflow };
+  }
+
+  function setSchool(sid) {
+    if (!SCHOOLS[sid]) return { ok: false };
+    state.user.mySchool = sid;
+    persist();
+    return { ok: true };
+  }
+
+  async function sendSchoolCode(email) {
+    return window.UnivAuth.provider.sendSchoolCode(email);
+  }
+  async function verifySchoolCode(email, code) {
+    var res = await window.UnivAuth.provider.verifySchoolCode(email, code);
+    if (!res.ok) return res;
+    var u = state.user;
+    u.verified = true;
+    u.verifiedEmail = window.UnivAuth.normalizeEmail(email);
+    u.verifiedDomain = res.match.domain;
+    if (res.match.schoolId) {
+      u.verifiedSchool = res.match.schoolId;
+      u.mySchool = res.match.schoolId;
+    } else if (!u.verifiedSchool && u.mySchool) {
+      u.verifiedSchool = u.mySchool;
+    }
+    if (!u.gifticonEntered) u.gifticonTickets = Math.max(u.gifticonTickets, 1);
+    persist();
+    return { ok: true, match: res.match };
+  }
+  function enterGifticon() {
+    var u = state.user;
+    if (!u.verified) return { ok: false, error: '학교 메일 인증이 필요해요.' };
+    if (u.gifticonTickets <= 0) return { ok: false, error: '오늘 응모권을 이미 사용했어요.' };
+    u.gifticonTickets -= 1;
+    u.gifticonEntered = true;
+    persist();
+    return { ok: true };
+  }
+
+  /* ---------------- 피드/전광판 ---------------- */
+  function pushFeed(html, cls) {
+    state.feed.unshift({ html: html, cls: cls || '', at: Date.now() });
+    if (state.feed.length > 40) state.feed.length = 40;
+  }
+  function addFeed(html, cls) {
+    pushFeed(html, cls);
+    persist();
+  }
+  function pushBillboard(text, cls) {
+    state.billboard.unshift({ text: text, cls: cls || '', at: Date.now() });
+    if (state.billboard.length > 10) state.billboard.length = 10;
+  }
+
+  /* ---------------- 점령 처리 ---------------- */
+  function checkDominion() {
+    if (state.season.dominionAt) return false;
+    if (allCapturedCount() < ZONES.length) return false;
+    var now = Date.now();
+    state.season.dominionAt = now;
+    state.season.endsAt = now + RULES.SEASON_AFTER_DOMINION_MS;
+    pushBillboard('🏁 전 구역 점령 완료! 72시간 뒤 시즌이 리셋됩니다!', 'bb-alert');
+    pushFeed('🏁 <b>전 구역 점령 완료!</b> 시즌 종료까지 72:00:00 카운트다운 시작', 'cap');
+    pendingEvents.push({ type: 'dominion', at: now });
+    return true;
+  }
+
+  function captureLand(zoneId, sid) {
+    var z = state.zones[zoneId];
+    var prev = z.owner;
+    var now = Date.now();
+    z.owner = sid;
+    z.shieldUntil = now + RULES.SHIELD_MS;
+    z.gauges = {};
+    var pts = prev ? RULES.RANK_OWNED : RULES.RANK_EMPTY;
+    state.schools[sid].rankPoints += pts;
+    var zoneName = ZONE_MAP[zoneId].name;
+    var msg = prev
+      ? badgeHtml(sid) + SCHOOLS[sid].name + '가 ' + SCHOOLS[prev].name + '의 <b>' + zoneName + '</b>을(를) 뺏었다! <b>+' + pts + '점</b>'
+      : badgeHtml(sid) + SCHOOLS[sid].name + '가 <b>' + zoneName + '</b>을(를) 점령했다! <b>+' + pts + '점</b>';
+    pushFeed(msg, 'cap');
+    pendingEvents.push({ type: 'capture', target: 'land', zoneId: zoneId, schoolId: sid, prevOwner: prev, points: pts, at: now });
+    checkDominion();
+    persist();
+    return { points: pts, prevOwner: prev };
+  }
+
+  function captureHq(hqId, sid) {
+    var h = state.hqs[hqId];
+    var orig = h.originalOwner;
+    var prev = h.owner;
+    var now = Date.now();
+    var recapture = (sid === orig && prev !== orig);
+    h.owner = sid;
+    h.shieldUntil = now + RULES.SHIELD_MS;
+    h.gauges = {};
+    var pts = recapture ? RULES.RANK_HQ_RECAPTURE : RULES.RANK_HQ_STEAL;
+    state.schools[sid].rankPoints += pts;
+    if (recapture) {
+      pushFeed(badgeHtml(sid) + SCHOOLS[sid].name + '가 <b>본진을 재탈환</b>했다! HP 2,000 회복 <b>+' + pts + '점</b>', 'cap');
+      pushBillboard('🔄 ' + SCHOOLS[sid].name + '가 ' + SCHOOLS[orig].short + ' 본진을 재탈환했습니다!', 'bb-alert');
+    } else {
+      pushFeed(badgeHtml(sid) + SCHOOLS[sid].name + '가 <b>' + SCHOOLS[orig].name + ' 본진을 점령</b>했다! <b>+' + pts + '점</b>', 'cap');
+      pushBillboard('🚨 속보! ' + SCHOOLS[sid].name + '가 ' + SCHOOLS[orig].name + ' 본진을 점령했습니다! (+' + pts + '점)', 'bb-alert');
+    }
+    pendingEvents.push({
+      type: 'capture', target: 'hq', hqId: hqId, zoneId: HQS[hqId].zoneId,
+      schoolId: sid, prevOwner: prev, originalOwner: orig, recapture: recapture, points: pts, at: now
+    });
+    checkDominion();
+    persist();
+    return { points: pts, prevOwner: prev, recapture: recapture };
+  }
+
+  /* ---------------- 공격 / 방어 ---------------- */
+  function validateRef(ref) {
+    if (!ref) return { ok: false, error: '대상을 찾을 수 없어요.' };
+    if (ref.type === 'land') {
+      var z = state.zones[ref.id];
+      if (!z) return { ok: false, error: '구역을 찾을 수 없어요.' };
+      return { ok: true, obj: z, owner: z.owner, zoneId: ref.id };
+    }
+    var h = state.hqs[ref.id];
+    if (!h) return { ok: false, error: '본진을 찾을 수 없어요.' };
+    return { ok: true, obj: h, owner: h.owner, hqId: ref.id, zoneId: HQS[ref.id].zoneId };
+  }
+
+  function attack(ref, amount) {
+    var u = state.user;
+    if (!u.kakao) return { ok: false, error: 'login_required', message: '카카오 로그인 후 포인트를 넣을 수 있어요.' };
+    if (!u.mySchool) return { ok: false, error: 'school_required', message: '먼저 내 학교를 선택해 주세요.' };
+    amount = Math.floor(Number(amount));
+    if (!amount || amount <= 0) return { ok: false, message: '1P 이상 넣어 주세요.' };
+    if (amount > u.balance) return { ok: false, message: '보유 포인트가 부족해요. (보유 ' + u.balance + 'P)' };
+    var v = validateRef(ref);
+    if (!v.ok) return v;
+    var mySchool = u.mySchool;
+    if (v.owner === mySchool) return { ok: false, message: '이미 우리 학교 땅이에요. 방어 포인트를 넣어 지키세요!' };
+    if (isShielded(v.obj.shieldUntil)) return { ok: false, message: '🛡️ 보호막이 켜져 있어요. ' + formatDuring(v.obj.shieldUntil - Date.now()) + ' 뒤에 공격할 수 있어요.' };
+
+    var target = ref.type === 'land' ? (v.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET) : hqTargetFor(v.obj, mySchool);
+    u.balance -= amount;
+    v.obj.gauges[mySchool] = (v.obj.gauges[mySchool] || 0) + amount;
+    var gauge = v.obj.gauges[mySchool];
+    var result = { ok: true, captured: false, amount: amount, gauge: gauge, target: target, balance: u.balance };
+
+    if (gauge >= target) {
+      if (ref.type === 'land') {
+        var c = captureLand(ref.id, mySchool);
+        result.captured = true;
+        result.capture = c;
+      } else {
+        var ch = captureHq(ref.id, mySchool);
+        result.captured = true;
+        result.capture = ch;
+      }
+    } else {
+      var zoneName = ZONE_MAP[v.zoneId].name;
+      var what = ref.type === 'land' ? zoneName + ' 땅' : HQS[ref.id].name;
+      if (!result.captured) pushFeed(badgeHtml(mySchool) + SCHOOLS[mySchool].name + '가 <b>' + what + '</b>에 ' + amount + 'P 투입 (' + gauge.toLocaleString() + '/' + target.toLocaleString() + ')', '');
+      persist();
+    }
+    return result;
+  }
+
+  function defend(ref, amount) {
+    var u = state.user;
+    if (!u.kakao) return { ok: false, error: 'login_required', message: '카카오 로그인 후 방어할 수 있어요.' };
+    if (!u.mySchool) return { ok: false, error: 'school_required', message: '먼저 내 학교를 선택해 주세요.' };
+    amount = Math.floor(Number(amount));
+    if (!amount || amount <= 0) return { ok: false, message: '1P 이상 넣어 주세요.' };
+    if (amount > u.balance) return { ok: false, message: '보유 포인트가 부족해요. (보유 ' + u.balance + 'P)' };
+    var v = validateRef(ref);
+    if (!v.ok) return v;
+    var mySchool = u.mySchool;
+    if (v.owner !== mySchool) return { ok: false, message: '방어는 이 땅의 주인 학교만 넣을 수 있어요.' };
+    if (isShielded(v.obj.shieldUntil)) return { ok: false, message: '🛡️ 이미 보호막이 켜져 있어요. (' + formatDuring(v.obj.shieldUntil - Date.now()) + ' 남음)' };
+
+    var attackers = gaugeList(ref.type, ref.id);
+    if (!attackers.length) return { ok: false, message: '지금 공격 중인 학교가 없어요. 방어할 게 없습니다.' };
+
+    u.balance -= amount;
+    var left = amount;
+    var blocked = [];
+    for (var i = 0; i < attackers.length && left > 0; i++) {
+      var a = attackers[i];
+      var cur = v.obj.gauges[a.schoolId] || 0;
+      var cut = Math.min(cur, left);
+      if (cut <= 0) continue;
+      cur -= cut;
+      left -= cut;
+      if (cur <= 0) delete v.obj.gauges[a.schoolId]; else v.obj.gauges[a.schoolId] = cur;
+      blocked.push({ schoolId: a.schoolId, removed: cut });
+    }
+    var zoneName = ZONE_MAP[v.zoneId].name;
+    var what = ref.type === 'land' ? zoneName + ' 땅' : HQS[ref.id].name;
+    var txt = blocked.map(function (b) { return SCHOOLS[b.schoolId].short + ' −' + b.removed; }).join(', ');
+    pushFeed(badgeHtml(mySchool) + SCHOOLS[mySchool].name + '가 <b>' + what + '</b>을(를) 방어! ' + txt + 'P 차단' + (left > 0 ? ' (잔여 ' + left + 'P는 증발)' : ''), 'def');
+    persist();
+    return { ok: true, blocked: blocked, leftover: left, amount: amount, balance: u.balance };
+  }
+
+  /* ---------------- 시즌 ---------------- */
+  function seasonTick() {
+    if (state.season.endsAt && Date.now() >= state.season.endsAt) {
+      var n = state.season.id + 1;
+      var now = Date.now();
+      state.season = { id: n, startedAt: now, dominionAt: null, endsAt: null };
+      Object.keys(state.zones).forEach(function (zid) { state.zones[zid] = { owner: null, shieldUntil: null, gauges: {} }; });
+      Object.keys(state.hqs).forEach(function (hid) { state.hqs[hid] = { owner: state.hqs[hid].originalOwner, originalOwner: state.hqs[hid].originalOwner, shieldUntil: null, gauges: {} }; });
+      Object.keys(state.schools).forEach(function (sid) { state.schools[sid] = { rankPoints: 0, hqStolen: 0 }; });
+      pushBillboard('🔁 시즌 ' + n + ' 시작! 모든 땅이 초기화되었습니다!', 'bb-alert');
+      pushFeed('🔁 <b>시즌 ' + n + ' 시작!</b> 서울 지도가 초기화되었다', 'cap');
+      pendingEvents.push({ type: 'newseason', at: now });
+      persist();
+      return true;
+    }
+    return false;
+  }
+
+  function drainEvents() {
+    var e = pendingEvents.slice();
+    pendingEvents = [];
+    return e;
+  }
+
+  return {
+    RULES: RULES,
+    SCHOOLS: SCHOOLS,
+    SCHOOL_LIST: SCHOOL_LIST,
+    ZONES: ZONES,
+    ZONE_MAP: ZONE_MAP,
+    HQS: HQS,
+    HQ_LIST: HQ_LIST,
+    GU_ZONES: GU_ZONES,
+    load: load,
+    resetDemo: resetDemo,
+    getState: getState,
+    getSchool: getSchool,
+    getZone: getZone,
+    kstDate: kstDate,
+    formatDuring: formatDuring,
+    relativeTime: relativeTime,
+    badgeHtml: badgeHtml,
+    // 조회
+    isShielded: isShielded,
+    zoneShieldLeft: zoneShieldLeft,
+    hqShieldLeft: hqShieldLeft,
+    landTarget: landTarget,
+    hqTargetFor: hqTargetFor,
+    hqHp: hqHp,
+    gaugeList: gaugeList,
+    isContestedZone: isContestedZone,
+    ownedZoneCount: ownedZoneCount,
+    hqStolenCount: hqStolenCount,
+    allCapturedCount: allCapturedCount,
+    ranking: ranking,
+    // 사용자
+    roundLimit: roundLimit,
+    dailyCap: dailyCap,
+    roundsLeft: roundsLeft,
+    isLoggedIn: isLoggedIn,
+    startRound: startRound,
+    completeRound: completeRound,
+    loginKakao: loginKakao,
+    setSchool: setSchool,
+    sendSchoolCode: sendSchoolCode,
+    verifySchoolCode: verifySchoolCode,
+    enterGifticon: enterGifticon,
+    // 액션
+    attack: attack,
+    defend: defend,
+    seasonTick: seasonTick,
+    drainEvents: drainEvents,
+    addFeed: addFeed,
+    persist: persist
+  };
+})();

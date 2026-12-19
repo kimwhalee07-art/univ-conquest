@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>대학점령 — 서울 대학 대항전 픽셀 땅따먹기</title>
+<meta name="description" content="서울 25개 자치구 위에서 35개 대학이 맞붙는 실시간 픽셀 RPG 땅따먹기. 10초 3문제로 점수를 딴 뒤 지도에 공격·방어 포인트를 넣어 대학 본진을 점령하자!" />
+<meta name="theme-color" content="#0b0f1e" />
+<meta property="og:title" content="👾 대학점령 — 서울 대학 대항전" />
+<meta property="og:description" content="연세 vs 고려 vs 서울대. 10초 3문제로 점수를 따서 서울 지도를 우리 학교 색으로 칠하자!" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css" rel="stylesheet" />
+<link rel="stylesheet" href="./css/style.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0f1e'/%3E%3Crect x='2' y='4' width='12' height='8' fill='%237c5cff'/%3E%3Crect x='4' y='6' width='2' height='2' fill='%23fff'/%3E%3Crect x='10' y='6' width='2' height='2' fill='%23fff'/%3E%3Crect x='5' y='10' width='6' height='2' fill='%23ffd23f'/%3E%3C/svg%3E" />
+</head>
+<body>
+<div class="crt" aria-hidden="true"></div>
+
+<!-- ================= HEADER ================= -->
+<header class="topbar">
+  <div class="topbar-row">
+    <div class="brand" title="대학점령">
+      <span class="brand-icon" aria-hidden="true">👾</span>
+      <div class="brand-text">
+        <div class="brand-name">대학점령</div>
+        <div class="brand-sub">SEOUL CAMPUS CONQUEST</div>
+      </div>
+    </div>
+
+    <div class="season-chip" id="seasonChip">
+      <span class="season-ico">⏳</span>
+      <div class="season-body">
+        <div class="season-title" id="seasonTitle">시즌 1 · 전 구역 점령까지</div>
+        <div class="season-sub" id="seasonSub">전 구역 점령 후 72시간 카운트다운</div>
+      </div>
+      <div class="season-timer" id="seasonTimer">--:--:--</div>
+    </div>
+
+    <div class="top-actions">
+      <button class="pbtn ghost" id="rankBtn" type="button">🏆 랭킹</button>
+      <button class="pbtn gold" id="profileBtn" type="button">👤 로그인</button>
+    </div>
+  </div>
+
+  <div class="billboard" id="billboard" role="status" aria-live="polite">
+    <div class="billboard-label">📢 전광판</div>
+    <div class="billboard-viewport">
+      <div class="billboard-track" id="billboardTrack">
+        <span>대학점령 시즌 1 시작! 지도를 눌러 우리 학교 색을 칠하세요</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ================= MAIN ================= -->
+<main class="layout">
+  <section class="map-stage" aria-label="서울 대학 지도">
+    <div class="map-legend">
+      <span class="lg"><i class="dot neutral"></i>빈 땅 <b>100P</b></span>
+      <span class="lg"><i class="dot owned"></i>소유 땅 <b>200P</b></span>
+      <span class="lg"><i class="dot hq"></i>남의 본진 <b>2,000P</b></span>
+      <span class="lg"><i class="dot recapture"></i>본진 재탈환 <b>300P</b></span>
+      <span class="lg"><i class="dot shield"></i>보호막 2시간</span>
+    </div>
+    <div class="map-box" id="mapBox">
+      <div class="map-frame" id="mapFrame">
+        <svg id="seoulMap" viewBox="0 0 1000 836" preserveAspectRatio="none" aria-label="서울 25개 자치구 지도"></svg>
+        <div class="map-overlay" id="mapOverlay"></div>
+        <div class="map-fx" id="mapFx"></div>
+      </div>
+    </div>
+    <div class="map-hint">구역을 누르면 전선 상황·게이지 막대그래프가 열립니다</div>
+  </section>
+
+  <aside class="sidebar">
+    <div class="play-card">
+      <button class="pbtn primary big-quiz-btn" id="quizBtn" type="button">
+        <span class="quiz-ico">⚔️</span>
+        <span class="quiz-txt">
+          <span class="quiz-main">문제 풀기</span>
+          <span class="quiz-sub">10초 · 3문제로 포인트 획득</span>
+        </span>
+      </button>
+      <div class="play-meta" id="quizMeta">체험 3판 가능 · 로그인하면 지도 반영</div>
+    </div>
+
+    <div class="panel me-card" id="meCard"></div>
+
+    <div class="panel feed-card">
+      <div class="panel-title"><span>📡 실시간 전선 피드</span></div>
+      <ul class="feed-list" id="feedList"></ul>
+    </div>
+  </aside>
+</main>
+
+<!-- mobile bottom action bar -->
+<div class="mobile-bar" id="mobileBar">
+  <div class="mobile-me" id="mobileMe">로그인 전</div>
+  <button class="pbtn primary mobile-quiz" id="quizBtnMobile" type="button">⚔️ 문제 풀기</button>
+</div>
+
+<!-- ================= ZONE DETAIL PANEL ================= -->
+<div class="scrim" id="scrim"></div>
+<aside class="zone-panel" id="zonePanel" aria-hidden="true" aria-label="구역 상세">
+  <div class="sheet-handle"><span></span></div>
+  <div class="zone-panel-head">
+    <div class="zone-panel-title" id="zonePanelTitle">구역</div>
+    <button class="pbtn icon" id="zonePanelClose" type="button" aria-label="닫기">✕</button>
+  </div>
+  <div class="zone-panel-body" id="zonePanelBody"></div>
+</aside>
+
+<!-- ================= RANK PANEL ================= -->
+<aside class="rank-panel" id="rankPanel" aria-hidden="true" aria-label="전체 대학 랭킹">
+  <div class="zone-panel-head">
+    <div class="zone-panel-title">🏆 전체 대학 랭킹</div>
+    <button class="pbtn icon" id="rankPanelClose" type="button" aria-label="닫기">✕</button>
+  </div>
+  <div class="rank-note" id="rankNote"></div>
+  <div class="rank-body" id="rankBody"></div>
+</aside>
+
+<!-- ================= MODAL ROOT ================= -->
+<div class="modal-layer" id="modalLayer" aria-hidden="true">
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <div class="modal" id="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div class="modal-title" id="modalTitle"></div>
+      <button class="pbtn icon" id="modalClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast-root" id="toastRoot" aria-live="polite"></div>
+
+<script src="./js/map_data.js"></script>
+<script src="./js/questions.js"></script>
+<script src="./js/auth.js"></script>
+<script src="./js/game.js"></script>
+<script src="./js/quiz.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
