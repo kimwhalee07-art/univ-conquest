@@ -170,43 +170,69 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     ok("desktop 2분할 구 이름 클릭(마포구) → 생활권 2개 칩", page.locator("#zonePanelBody .gu-chip").count() == 2, page.inner_text("#zonePanelTitle"))
     page.evaluate("document.getElementById('zonePanelClose').click()"); page.wait_for_timeout(200)
-    # 연세대 본진 3상태(교전 중 · 점령 전 평화 · 점령 후) HQ 핀 가시성 검증
-    yonsei_states = page.evaluate(r"""() => {
-      const check = () => {
-        const dot = document.querySelector('#seoulMap .hq-dot[data-school="yonsei"]');
-        const bg = dot ? dot.querySelector('.dot-bg') : null;
-        const cl = document.querySelector('#seoulMap .battle-cluster-svg[data-zone="seodaemun-yonsei"]');
-        const dr = bg ? bg.getBoundingClientRect() : null;
-        let overlap = false;
-        if (dr && cl) {
-          cl.querySelectorAll('rect, text').forEach(el => {
-            const r = el.getBoundingClientRect();
-            if (dr.left < r.right - 0.5 && r.left < dr.right - 0.5 && dr.top < r.bottom - 0.5 && r.top < dr.bottom - 0.5) overlap = true;
-          });
+    # 35개 본진 / 45개 구역 전체 3상태(점령 전 · 전 구역 동시 교전 중 · 점령 후) HQ 핀 전수 검증
+    ALL35_JS = r"""() => {
+      const G = window.UnivGame;
+      const s = G.getState();
+      const snapZones = JSON.parse(JSON.stringify(s.zones));
+      const snapHqs = JSON.parse(JSON.stringify(s.hqs));
+      const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+      const ov = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
+      function checkPhase(phase) {
+        const issues = [];
+        const dots = [...document.querySelectorAll('#seoulMap .hq-dot')];
+        const clusters = [...document.querySelectorAll('#seoulMap .battle-cluster-svg')].map(g => ({
+          zone: g.dataset.zone,
+          rects: [...g.querySelectorAll('rect, text')].map(el => R(el))
+        }));
+        if (dots.length !== 35) issues.push(phase + ':dots=' + dots.length);
+        for (const d of dots) {
+          const sid = d.dataset.school, zid = d.dataset.zone;
+          const dr = R(d.querySelector('.dot-bg'));
+          if (!(dr[2] - dr[0] > 0 && dr[3] - dr[1] > 0)) issues.push(phase + ':invisible:' + sid);
+          if (d.getAttribute('clip-path')) issues.push(phase + ':clipped:' + sid);
+          for (const c of clusters) {
+            if (c.rects.some(rc => ov(dr, rc))) { issues.push(phase + ':overlap:' + sid + '<-' + c.zone); break; }
+          }
         }
-        return { visible: !!(dr && dr.width > 0 && dr.height > 0), hasClip: !!(dot && dot.getAttribute('clip-path')), hasCluster: !!cl, overlap };
-      };
-      const contested = check();
-      const s = UnivGame.getState();
-      // 점령 전(평화)
-      s.zones['seodaemun-yonsei'].gauges = {};
-      s.hqs['hq-yonsei'].gauges = {};
+        return issues;
+      }
+      // 1) 점령 전 (45개 구역 평화)
+      G.ZONES.forEach(z => {
+        s.zones[z.id].owner = null; s.zones[z.id].gauges = {}; s.zones[z.id].shieldUntil = null;
+        z.hqs.forEach(hid => { s.hqs[hid].owner = s.hqs[hid].originalOwner; s.hqs[hid].gauges = {}; s.hqs[hid].shieldUntil = null; });
+      });
       UnivApp.renderAll();
-      const peaceful = check();
-      // 점령 후(고려대가 땅+본진 점령)
-      s.zones['seodaemun-yonsei'].owner = 'korea';
-      s.hqs['hq-yonsei'].owner = 'korea';
+      const p1 = checkPhase('peaceful');
+      // 2) 교전 중 (45개 구역 전부 동시 교전, 3개 학교 공격)
+      G.ZONES.forEach(z => {
+        s.zones[z.id].owner = z.unis[0] || 'snu';
+        s.zones[z.id].gauges = { korea: 140, yonsei: 90, snu: 50 };
+        if (s.zones[z.id].owner === 'korea') s.zones[z.id].gauges = { yonsei: 140, snu: 90, sogang: 50 };
+        if (s.zones[z.id].owner === 'yonsei') s.zones[z.id].gauges = { korea: 140, sogang: 90, snu: 50 };
+        if (s.zones[z.id].owner === 'snu') s.zones[z.id].gauges = { korea: 140, yonsei: 90, cau: 50 };
+      });
       UnivApp.renderAll();
-      const captured = check();
-      const stolenCls = document.querySelector('#seoulMap .hq-dot[data-school="yonsei"]').classList.contains('stolen');
-      UnivGame.resetDemo();
+      const p2 = checkPhase('contested45');
+      // 3) 점령 후 (45개 구역·35개 본진 전부 타교 점령)
+      G.ZONES.forEach(z => {
+        const inv = (z.unis[0] === 'korea') ? 'yonsei' : 'korea';
+        s.zones[z.id].owner = inv; s.zones[z.id].gauges = {};
+        z.hqs.forEach(hid => { s.hqs[hid].owner = inv; s.hqs[hid].gauges = {}; });
+      });
       UnivApp.renderAll();
-      return { contested, peaceful, captured, stolenCls };
-    }""")
-    ok("desktop 연세대 본진 점령 전·교전 중·점령 후 모두 HQ 핀 가시·비겹침·비클리핑",
-       yonsei_states["contested"]["visible"] and not yonsei_states["contested"]["overlap"] and not yonsei_states["contested"]["hasClip"]
-       and yonsei_states["peaceful"]["visible"] and yonsei_states["captured"]["visible"] and yonsei_states["stolenCls"],
-       yonsei_states)
+      const p3 = checkPhase('captured45');
+      const stolenAll = document.querySelectorAll('#seoulMap .hq-dot.stolen').length;
+      // 원복
+      Object.keys(snapZones).forEach(k => { s.zones[k] = snapZones[k]; });
+      Object.keys(snapHqs).forEach(k => { s.hqs[k] = snapHqs[k]; });
+      UnivApp.renderAll();
+      return { p1, p2, p3, stolenAll };
+    }"""
+    all35_states = page.evaluate(ALL35_JS)
+    ok("desktop 35개 본진/45개 구역 전체 3상태(점령전·동시교전·점령후) HQ 핀 가시·비겹침·비클리핑 = 0건 오류",
+       len(all35_states["p1"]) == 0 and len(all35_states["p2"]) == 0 and len(all35_states["p3"]) == 0 and all35_states["stolenAll"] == 35,
+       all35_states)
     # 구역 선택 → 선택 외곽선이 굵은 경계선 위 레이어에 표시
     page.evaluate("UnivApp.openZonePanel('seodaemun-ewha')"); page.wait_for_timeout(350)
     sel = page.evaluate("[...document.querySelectorAll('#seoulMap .zone-outline')].map(e => e.getAttribute('class'))")
@@ -241,6 +267,10 @@ with sync_playwright() as p:
     shot(page, TAG + "_mobile_zoom256_west")
     page.tap("#zoomReset"); page.wait_for_timeout(250)
     ok("mobile reset -> 100%", page.inner_text("#zoomLevel") == "100%", page.inner_text("#zoomLevel"))
+    all35_mobile = page.evaluate(ALL35_JS)
+    ok("mobile 35개 본진/45개 구역 전체 3상태(점령전·동시교전·점령후) HQ 핀 가시·비겹침·비클리핑 = 0건 오류",
+       len(all35_mobile["p1"]) == 0 and len(all35_mobile["p2"]) == 0 and len(all35_mobile["p3"]) == 0 and all35_mobile["stolenAll"] == 35,
+       all35_mobile)
     ok("mobile console errors 0", len(logs2) == 0, logs2[:3])
     ctx.close()
     b.close()

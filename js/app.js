@@ -295,16 +295,22 @@
     return makeHqDot(hid);
   }
 
-  /* ---------- 교전 클러스터 중심 선택 — 본진 핀과 겹치지 않는 구역 내부 최적점 ---------- */
+  /* ---------- 교전 클러스터 중심 선택 — 35개 본진 핀 전체와 겹치지 않는 구역 내부 최적점 ---------- */
   function clusterCenterFor(z, m, totalH) {
     var geo = zoneGeo[z.id];
-    var hqPts = z.hqs.map(function (hid) { return G.HQS[hid].pos; });
-    if (!hqPts.length) return [geo.vc[0], geo.vc[1]];
     var bb = z.bbox;
-    var best = null;
-    // 후보점: 기본 중심 + 구역 내부 격자 샘플 → 본진 핀에서 충분히 떨어지면서 경계 안쪽인 지점 선택
+    // 자기 구역뿐 아니라 인접 구역 본진 핀(전체 35개 중 반경 내)까지 모두 회피
+    var pad = Math.max(m.hw, totalH / 2, 24) + 28;
+    var hqPts = [];
+    G.HQ_LIST.forEach(function (hq) {
+      var p = hq.pos;
+      if (p[0] >= bb[0] - pad && p[0] <= bb[0] + bb[2] + pad && p[1] >= bb[1] - pad && p[1] <= bb[1] + bb[3] + pad) {
+        hqPts.push(p);
+      }
+    });
+    if (!hqPts.length) return { x: geo.vc[0], y: geo.vc[1], clear: true };
     var cands = [[geo.vc[0], geo.vc[1]]];
-    var N = 9;
+    var N = 11;
     for (var i = 0; i < N; i++) {
       for (var j = 0; j < N; j++) {
         var px = bb[0] + bb[2] * (i + 0.5) / N;
@@ -312,13 +318,19 @@
         if (pointInPoly(px, py, geo.pts)) cands.push([px, py]);
       }
     }
-    var hwNeed = Math.max(m.hw, m.clashF * 0.65) + 15, hhNeed = totalH / 2 + 17;
+    var hwNeed = Math.max(m.hw, m.clashF * 0.80) + 15;
+    var hhTop = totalH / 2 + 16;   // 아래쪽 본진 핀의 성곽 톱니(-10)까지 여유
+    var hhBot = totalH / 2 + 18;   // 위쪽 본진 핀의 하단(+7) + 이모지 여유
+    var best = null;
     for (var k = 0; k < cands.length; k++) {
       var cx = cands[k][0], cy = cands[k][1];
       var overlapsHq = false;
       var dHq = Infinity;
       for (var h = 0; h < hqPts.length; h++) {
-        var dx = Math.abs(cx - hqPts[h][0]), dy = Math.abs(cy - hqPts[h][1]);
+        var dx = Math.abs(cx - hqPts[h][0]);
+        var dySigned = cy - hqPts[h][1];
+        var dy = Math.abs(dySigned);
+        var hhNeed = dySigned < 0 ? hhTop : hhBot;
         if (dx < hwNeed && dy < hhNeed) overlapsHq = true;
         var dd = Math.hypot(dx, dy);
         if (dd < dHq) dHq = dd;
@@ -330,11 +342,28 @@
         var de = distToSeg(cx, cy, a[0], a[1], b[0], b[1]);
         if (de < dEdge) dEdge = de;
       }
-      // 본진 핀 비겹침이 최우선, 그 다음 경계 여유 (클러스터가 폴리곤 안에 잘 들어가도록)
-      var score = (overlapsHq ? -1000 : 0) + Math.min(dEdge, geo.r) * 2.5 + Math.min(dHq, Math.hypot(hwNeed, hhNeed) + 12) * 0.8;
-      if (!best || score > best.score) best = { x: cx, y: cy, score: score };
+      // 35개 본진 핀 비겹침이 최우선, 그 다음 경계 여유
+      var score = (overlapsHq ? -10000 : 0) + Math.min(dEdge, geo.r) * 2.4 + Math.min(dHq, Math.hypot(hwNeed, hhBot) + 14) * 0.9;
+      if (!best || score > best.score) best = { x: cx, y: cy, clear: !overlapsHq, score: score };
     }
-    return best ? [best.x, best.y] : [geo.vc[0], geo.vc[1]];
+    return best || { x: geo.vc[0], y: geo.vc[1], clear: false };
+  }
+
+  function scaleMetrics(m, k) {
+    if (k >= 0.999) return m;
+    return {
+      tier: m.tier, maxRows: m.maxRows,
+      clashF: Math.max(8.5, m.clashF * k),
+      badgeF: Math.max(6, m.badgeF * k),
+      badgeH: m.badgeH ? Math.max(8, m.badgeH * k) : 0,
+      badgeW: m.badgeW * k,
+      barW: Math.max(12, m.barW * k),
+      barH: Math.max(2, m.barH * k),
+      rowH: Math.max(3.6, m.rowH * k),
+      rowGap: Math.max(1.2, m.rowGap * k),
+      gap: Math.max(1, m.gap * k),
+      hw: m.hw * k, hh: m.hh * k
+    };
   }
 
   /* ---------- 교전 클러스터 (SVG · 구역 폴리곤 clipPath 안에만 렌더) ---------- */
@@ -357,12 +386,20 @@
     var anyShield = G.isShielded(st.shieldUntil) || z.hqs.some(function (hid) { return G.isShielded(state.hqs[hid].shieldUntil); });
 
     var geo = zoneGeo[z.id];
-    var m = clusterMetrics(geo.r);
-    var rows = attackers.slice(0, m.maxRows);
-    var barsH = rows.length ? rows.length * m.rowH + (rows.length - 1) * m.rowGap : 0;
-    var totalH = m.clashF + (m.badgeH ? m.gap + m.badgeH : 0) + (rows.length ? m.gap + barsH : 0);
-    var ctr = clusterCenterFor(z, m, totalH);
-    var cx = ctr[0], cy = ctr[1];
+    var m0 = clusterMetrics(geo.r);
+    var rows = attackers.slice(0, m0.maxRows);
+    // 좁은 구역에서 35개 본진 핀과 절대 겹치지 않도록 필요 시 클러스터 크기를 단계적으로 축소
+    var scales = [1, 0.82, 0.68, 0.56];
+    var m = m0, totalH = 0, ctr = null;
+    for (var si = 0; si < scales.length; si++) {
+      var ms = scaleMetrics(m0, scales[si]);
+      var barsH = rows.length ? rows.length * ms.rowH + (rows.length - 1) * ms.rowGap : 0;
+      var th = ms.clashF + (ms.badgeH ? ms.gap + ms.badgeH : 0) + (rows.length ? ms.gap + barsH : 0);
+      var cTry = clusterCenterFor(z, ms, th);
+      m = ms; totalH = th; ctr = cTry;
+      if (cTry.clear) break;
+    }
+    var cx = ctr.x, cy = ctr.y;
 
     var g = svgEl('g', {
       'class': 'battle-cluster-svg' + (ui.selectedZone === z.id ? ' selected' : ''),
