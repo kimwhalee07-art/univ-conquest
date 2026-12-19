@@ -16,8 +16,8 @@ async () => {
   G.resetDemo();
   let s = G.getState();
 
-  // 1) 시드 상태 (25개 자치구 통합 · 35개 대학 본진 · 8개 구 교전)
-  ok('seed zones=25', G.ZONES.length === 25, G.ZONES.length);
+  // 1) 시드 상태 (45구역 복구 · 35개 대학 본진 · 8개 구역 교전)
+  ok('seed zones=45', G.ZONES.length === 45, G.ZONES.length);
   ok('seed unis=35', G.SCHOOL_LIST.length === 35, G.SCHOOL_LIST.length);
   ok('seed contested=8', G.ZONES.filter(z => G.isContestedZone(z.id)).length === 8, G.ZONES.filter(z => G.isContestedZone(z.id)).length);
   ok('landTarget empty=100', G.landTarget('gangnam') === 100, G.landTarget('gangnam'));
@@ -26,7 +26,7 @@ async () => {
   ok('hq target recapture=300', G.hqTargetFor(s.hqs['hq-sungshin'], 'sungshin') === 300);
   ok('hq target non-original=2000 on stolen', G.hqTargetFor(s.hqs['hq-sungshin'], 'yonsei') === 2000);
   ok('hq hp seed 2000-top', G.hqHp(s.hqs['hq-korea']) === 1380, G.hqHp(s.hqs['hq-korea']));
-  ok('shield active seed', G.zoneShieldLeft('mapo') > 0, Math.round(G.zoneShieldLeft('mapo')/60000) + 'min');
+  ok('shield active seed', G.zoneShieldLeft('mapo-sogang') > 0, Math.round(G.zoneShieldLeft('mapo-sogang')/60000) + 'min');
 
   // 2) 무제한 판수 기본값(ROUND_LIMIT_ENABLED=false) → 4판 이상 연속 가능, 토글(true) 시 3/3/5 제한 복원
   ok('round limit default disabled (unlimited)', G.RULES.ROUND_LIMIT_ENABLED === false && !G.isRoundLimited() && G.roundsLeft() === Infinity);
@@ -35,7 +35,6 @@ async () => {
   ok('unlimited trial 2', G.startRound().ok); G.completeRound(30);
   ok('unlimited trial 3', G.startRound().ok); G.completeRound(30);
   ok('unlimited trial 4+ allowed', G.startRound().ok && G.startRound().ok, G.getState().user.anonTrialUsed);
-  // 토글 ON 시 기존 3판/3판/5판 제한 복원 확인
   G.RULES.ROUND_LIMIT_ENABLED = true;
   ok('toggle ON blocks trial after 3', G.startRound().reason === 'trial_exhausted');
   G.RULES.ROUND_LIMIT_ENABLED = false;
@@ -43,15 +42,15 @@ async () => {
   let login = G.loginKakao({ nickname: '테스터' });
   ok('login applies pending', login.applied === 90 && G.getState().user.balance === 90, login);
   ok('roundsLeft unlimited after login', G.roundsLeft() === Infinity, String(G.roundsLeft()));
-  ok('cap unverified=100', G.dailyCap() === 100);
+  ok('cap unverified=300', G.dailyCap() === 300, G.dailyCap());
 
-  // 3) 미인증 카카오: 저축 100P 상한 + 무제한 모드 4판 이상 가능 + 토글 ON 시 3판 제한
+  // 3) 미인증 카카오: 저축 300P 상한 + 무제한 모드 4판 이상 가능 + 토글 ON 시 3판 제한
   ok('unverified round1', G.startRound().ok);
-  let c1 = G.completeRound(60);
-  ok('save 60 → capped 10 (90+10=100)', c1.applied === 10 && c1.overflow === 50 && G.getState().user.balance === 100, c1);
+  let c1 = G.completeRound(220);
+  ok('save 220 → capped 210 (90+210=300)', c1.applied === 210 && c1.overflow === 10 && G.getState().user.balance === 300, c1);
   ok('unverified round2', G.startRound().ok);
   let c2 = G.completeRound(90);
-  ok('cap 100 applies 0 overflow 90', c2.applied === 0 && c2.overflow === 90, c2);
+  ok('cap 300 applies 0 overflow 90', c2.applied === 0 && c2.overflow === 90, c2);
   ok('unverified round3', G.startRound().ok); G.completeRound(30);
   ok('unverified round4 allowed when unlimited', G.startRound().ok);
   G.RULES.ROUND_LIMIT_ENABLED = true;
@@ -78,7 +77,7 @@ async () => {
   let good = await G.verifySchoolCode('20261234@yonsei.ac.kr', sent.testCode);
   ok('verify ok', good.ok === true, good.match);
   s = G.getState();
-  ok('verified boosts', s.user.verified && G.roundLimit() === 5 && G.dailyCap() === 200 && s.user.mySchool === 'yonsei', [G.roundLimit(), G.dailyCap(), s.user.mySchool]);
+  ok('verified boosts (cap 400)', s.user.verified && G.roundLimit() === 5 && G.dailyCap() === 400 && s.user.mySchool === 'yonsei', [G.roundLimit(), G.dailyCap(), s.user.mySchool]);
   ok('gifticon ticket granted', s.user.gifticonTickets === 1, s.user.gifticonTickets);
   let gift = G.enterGifticon();
   ok('gifticon enter', gift.ok && G.getState().user.gifticonTickets === 0);
@@ -102,11 +101,11 @@ async () => {
   // 6) 소유된 일반 땅 뺏기 + 점령 필요 포인트 1.5배(일의 자리 버림) 누적 검증: 100→200→300→450→670→1000
   s = G.getState();
   s.schools.yonsei.rankPoints = 17; s.user.mySchool = 'yonsei'; s.user.balance = 500;
-  let b0 = G.attack({ type: 'land', id: 'gwangjin' }, 150);
-  ok('steal partial 150/200 (독립 게이지 · 잔액 즉시 차감)', b0.ok && !b0.captured && b0.gauge === 150 && G.getState().user.balance === 350 && G.getState().zones['gwangjin'].owner === 'konkuk', b0);
-  let b1 = G.attack({ type: 'land', id: 'gwangjin' }, 50);
-  ok('steal owned land +3 & next target 300', b1.ok && b1.captured && G.getState().zones['gwangjin'].owner === 'yonsei' && G.getState().schools.yonsei.rankPoints === 20 && G.landTarget('gwangjin') === 300, { target: G.landTarget('gwangjin'), cap: b1.capture });
-  ok('other gauge reset on capture', Object.keys(G.getState().zones['gwangjin'].gauges).length === 0);
+  let b0 = G.attack({ type: 'land', id: 'gwangjin-konkuk' }, 150);
+  ok('steal partial 150/200 (독립 게이지 · 잔액 즉시 차감)', b0.ok && !b0.captured && b0.gauge === 150 && G.getState().user.balance === 350 && G.getState().zones['gwangjin-konkuk'].owner === 'konkuk', b0);
+  let b1 = G.attack({ type: 'land', id: 'gwangjin-konkuk' }, 50);
+  ok('steal owned land +3 & next target 300', b1.ok && b1.captured && G.getState().zones['gwangjin-konkuk'].owner === 'yonsei' && G.getState().schools.yonsei.rankPoints === 20 && G.landTarget('gwangjin-konkuk') === 300, { target: G.landTarget('gwangjin-konkuk'), cap: b1.capture });
+  ok('other gauge reset on capture', Object.keys(G.getState().zones['gwangjin-konkuk'].gauges).length === 0);
 
   // 6b) 100 → 200 → 300 → 450 → 670 → 1000 연쇄 점령 산식 전수 검증
   const seqTargets = [G.landTarget('songpa')]; // 빈 땅 100
@@ -128,13 +127,13 @@ async () => {
   s.zones['gangdong'].owner = null; s.zones['gangdong'].gauges = {}; s.zones['gangdong'].shieldUntil = null; s.zones['gangdong'].target = 100;
   s.user.mySchool = 'yonsei'; s.user.balance = 100;
   const pPart = G.attack({ type: 'land', id: 'gangdong' }, 30);
-  const persistedAfter30 = JSON.parse(localStorage.getItem('univ_conquest_state_v5')).user.balance;
+  const persistedAfter30 = JSON.parse(localStorage.getItem('univ_conquest_state_v6')).user.balance;
   ok('partial attack 30P deducts balance 100->70 & persists', pPart.ok && s.user.balance === 70 && persistedAfter30 === 70 && s.zones['gangdong'].gauges.yonsei === 30, { bal: s.user.balance, persisted: persistedAfter30 });
   const pOver = G.attack({ type: 'land', id: 'gangdong' }, 80);
   ok('insufficient balance (80 > 70) blocked with no deduction', !pOver.ok && s.user.balance === 70, pOver.message);
   const pAll = G.attack({ type: 'land', id: 'gangdong' }, 70);
   ok('full spend remaining 70P -> balance 0 & captures', pAll.ok && pAll.captured && s.user.balance === 0 && G.landTarget('gangdong') === 200, { bal: s.user.balance, target: G.landTarget('gangdong') });
-  const pZero = G.attack({ type: 'land', id: 'seocho' }, 10);
+  const pZero = G.attack({ type: 'land', id: 'seocho-catholic' }, 10);
   ok('zero balance blocked', !pZero.ok && s.user.balance === 0, pZero.message);
 
   // 7) 본진 점령 2000 (+10 + 전광판) → 재탈환 300 (HP 2000 회복)
@@ -158,14 +157,14 @@ async () => {
   let rc = G.attack({ type: 'hq', id: 'hq-sungshin' }, 100);
   ok('recapture restores owner & HP 2000 +5', rc.ok && rc.captured && G.getState().hqs['hq-sungshin'].owner === 'sungshin' && G.hqHp(G.getState().hqs['hq-sungshin']) === 2000 && G.getState().schools.sungshin.rankPoints === 7, rc.capture);
 
-  // 8) 방어: 서대문구 (고려 140, 서강 60) → 연세가 100 방어 → 1위 고려 40
+  // 8) 방어: 신촌·연세권 (고려 140, 서강 60) → 연세가 100 방어 → 1위 고려 40
   G.getState().user.mySchool = 'yonsei';
   G.getState().user.balance = 500;
-  let d1 = G.defend({ type: 'land', id: 'seodaemun' }, 100);
-  let gd1 = JSON.parse(JSON.stringify(G.getState().zones['seodaemun'].gauges));
+  let d1 = G.defend({ type: 'land', id: 'seodaemun-yonsei' }, 100);
+  let gd1 = JSON.parse(JSON.stringify(G.getState().zones['seodaemun-yonsei'].gauges));
   ok('defend top attacker -100', d1.ok && gd1.korea === 40 && gd1.sogang === 60, gd1);
-  let d2 = G.defend({ type: 'land', id: 'seodaemun' }, 80); // 이제 1위 서강 60 → 0, 남은 20은 고려 40 → 20
-  let gd2 = JSON.parse(JSON.stringify(G.getState().zones['seodaemun'].gauges));
+  let d2 = G.defend({ type: 'land', id: 'seodaemun-yonsei' }, 80); // 이제 1위 서강 60 → 0, 남은 20은 고려 40 → 20
+  let gd2 = JSON.parse(JSON.stringify(G.getState().zones['seodaemun-yonsei'].gauges));
   ok('defend carries to next attacker (1위 우선)', d2.ok && gd2.korea === 20 && gd2.sogang === undefined, gd2);
   let d3 = G.defend({ type: 'land', id: 'gwanak' }, 10); // 주인 아님 (서울대 땅)
   ok('non-owner defend blocked', d3.ok === false && /주인 학교만/.test(d3.message), d3.message);
@@ -187,22 +186,22 @@ async () => {
   let t = G.seasonTick();
   ok('season reset restores zones & targets to 100', t === true && G.getState().season.id === 2 && Object.values(G.getState().zones).every(z => z.owner === null && z.target === 100) && G.getState().hqs['hq-sungshin'].owner === 'sungshin');
 
-  // 11) 문제 은행: 고난도 4지선다 · 라운드 3문제 / 풀 규모
+  // 11) 문제 은행: 하<중<상 4지선다 · 각 단계별 고유 문제 2,000개 이상 검증
   const pools = window.QuizBank.pools;
-  ok('pools spelling>=45 trivia>=45 logic>=20', pools.spelling >= 45 && pools.trivia >= 45 && pools.logic >= 20, pools);
-  let allQ = { ok: true, kinds: new Set(), types: new Set() };
+  ok('pools spelling>=60 trivia>=60 logic>=30', pools.spelling >= 60 && pools.trivia >= 60 && pools.logic >= 30, pools);
+  let allQ = { ok: true, kinds: new Set(), types: new Set(), unique: {} };
   for (const d of ['easy', 'mid', 'hard']) {
-    for (let i = 0; i < 20; i++) {
-      const r = window.QuizBank.makeRound(d);
-      if (r.questions.length !== 3) allQ.ok = false;
-      r.questions.forEach(q => {
-        allQ.kinds.add(q.genre); allQ.types.add(q.type);
-        if (!q.options || q.options.length !== 4 || new Set(q.options).size !== 4 || q.options[q.answer] === undefined) allQ.ok = false;
-        if (q.genre === 'arith' && !(Number.isFinite(parseInt(String(q.options[q.answer]).replace(/[,원]/g,''))))) allQ.ok = false;
-      });
+    const seen = new Set();
+    for (let i = 0; i < 12000; i++) {
+      const g = ['arith', 'puzzle', 'spelling', 'trivia'][i % 4];
+      const q = window.QuizBank.makeQuestion(d, g, []);
+      if (i < 60) { allQ.kinds.add(q.genre); allQ.types.add(q.type); }
+      if (!q.options || q.options.length !== 4 || new Set(q.options).size !== 4 || q.options[q.answer] === undefined) allQ.ok = false;
+      seen.add(q.prompt);
     }
+    allQ.unique[d] = seen.size;
   }
-  ok('quiz rounds valid x60 (easy/mid/hard 4-choice)', allQ.ok, { kinds: [...allQ.kinds], types: [...allQ.types] });
+  ok('quiz unique >= 2000 per tier (easy/mid/hard)', allQ.ok && allQ.unique.easy >= 2000 && allQ.unique.mid >= 2000 && allQ.unique.hard >= 2000, allQ.unique);
 
   // 12) 데모 초기화
   G.resetDemo();

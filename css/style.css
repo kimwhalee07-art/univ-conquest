@@ -335,6 +335,62 @@ b{font-weight:700;}
   padding:4px 0; color:var(--muted);
 }
 
+/* 2단계: 선택한 구 크게 펼치기 오버레이 */
+.gu-focus-view{
+  position:absolute; inset:0; z-index:12;
+  display:none; flex-direction:column;
+  background:
+    linear-gradient(rgba(43,37,32,.07) 1px, transparent 1px) 0 0/22px 22px,
+    linear-gradient(90deg, rgba(43,37,32,.07) 1px, transparent 1px) 0 0/22px 22px,
+    radial-gradient(ellipse at 50% 48%, #F6F0DF 0%, #E7DFC8 68%, #DBD0B4 100%);
+  cursor:default;
+}
+.gu-focus-view.open{display:flex;}
+.gu-focus-head{
+  flex:0 0 auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:8px 10px; background:rgba(255,253,247,.94);
+  border-bottom:3px solid var(--line);
+}
+.gu-back-btn{font-size:12.5px; padding:5px 10px;}
+.gu-focus-title{font-weight:700; font-size:17px; color:var(--yellow); letter-spacing:.3px;}
+.gu-focus-sub{margin-left:auto; font-size:11px; color:var(--muted);}
+.gu-focus-canvas{flex:1 1 auto; min-height:0; position:relative; padding:8px; display:flex; align-items:center; justify-content:center;}
+#guFocusSvg{width:100%; height:100%; display:block; overflow:visible;}
+#guFocusSvg path.gu-sub-zone{
+  stroke:#2B2520; stroke-width:2.2px; vector-effect:non-scaling-stroke;
+  stroke-linejoin:miter; cursor:pointer;
+  transition:fill .35s steps(4), filter .1s;
+}
+#guFocusSvg path.gu-sub-zone:hover{filter:brightness(1.06) saturate(1.12);}
+#guFocusSvg path.gu-sub-zone.selected{stroke:var(--focus); stroke-width:4px;}
+#guFocusSvg path.gu-sub-zone.shielded{stroke:#1E6F8C; stroke-width:3.5px; stroke-dasharray:8 5;}
+#guFocusSvg path.gu-focus-outer{
+  fill:none; stroke:#2B2520; stroke-width:3.8px; vector-effect:non-scaling-stroke;
+  stroke-linejoin:miter; pointer-events:none;
+}
+#guFocusSvg text.gu-sub-label{
+  font-family:'Galmuri11',sans-serif; font-weight:700;
+  fill:#1E1A16; stroke:#FFFDF7; paint-order:stroke; stroke-linejoin:round;
+  pointer-events:none; text-anchor:middle; dominant-baseline:central; user-select:none;
+}
+#guFocusSvg text.gu-sub-meta{
+  font-family:'Galmuri11',sans-serif; font-weight:700;
+  fill:#5C5145; stroke:#FFFDF7; paint-order:stroke; stroke-linejoin:round;
+  pointer-events:none; text-anchor:middle; dominant-baseline:central; user-select:none;
+}
+#guFocusSvg .gu-hq-pin{cursor:pointer;}
+#guFocusSvg .gu-hq-pin .dot-halo{fill:#FFFDF7; fill-opacity:.94;}
+#guFocusSvg .gu-hq-pin .dot-bg{fill:#FFFDF7; stroke:#2B2520;}
+#guFocusSvg .gu-hq-pin .dot-crown{fill:#FFFDF7; stroke:#2B2520;}
+#guFocusSvg .gu-hq-pin .dot-fill{stroke:#2B2520;}
+#guFocusSvg .gu-hq-pin.stolen .dot-bg{fill:#FFE9A8; stroke:#C0392B;}
+#guFocusSvg .gu-hq-pin.selected .dot-bg{fill:#FFE9A8; stroke:var(--focus);}
+#guFocusSvg .gu-hq-pin text{
+  font-family:'Galmuri11',sans-serif; font-weight:700;
+  fill:#1E1A16; stroke:#FFFDF7; paint-order:stroke; stroke-linejoin:round;
+  pointer-events:none; text-anchor:middle; dominant-baseline:central;
+}
+
 .map-overlay{position:absolute; inset:0; pointer-events:none; z-index:3;}
 .map-overlay > *{pointer-events:auto;}
 .map-fx{position:absolute; inset:0; pointer-events:none; z-index:5;}

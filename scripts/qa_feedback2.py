@@ -132,7 +132,7 @@ def check_common(page, prefix, logs):
       fonts: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family + ':' + f.weight),
       galmuri: document.fonts.check('12px Galmuri11')
     })""")
-    ok(prefix + " zones 25 / dots 35 / clusters 8", info["zones"] == 25 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
+    ok(prefix + " zones 45 / dots 35 / clusters 8", info["zones"] == 45 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
     ok(prefix + " no horizontal overflow", info["sw"] == info["cw"], f"{info['sw']}/{info['cw']}")
     ok(prefix + " Galmuri11 loaded", info["galmuri"], info["fonts"][:3])
     ok(prefix + " console errors 0", len(logs) == 0, logs[:3])
@@ -208,9 +208,10 @@ with sync_playwright() as p:
     # ---- 4) 바깥 이름표 클릭 → 구 상세 (서대문구 + 연세대 본진 포커스) ----
     page.locator('.uni-badge[data-school="yonsei"]').click()
     page.wait_for_timeout(450)
-    ok("desktop badge click opens district detail", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and "서대문구" in page.inner_text("#zonePanelTitle"), page.inner_text("#zonePanelTitle"))
+    ok("desktop badge click opens district unfold + zone detail", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and "서대문구" in page.inner_text("#zonePanelTitle"), page.inner_text("#zonePanelTitle"))
     shot(page, TAG + "_desktop_badge_zone_panel")
     page.evaluate("document.getElementById('zonePanelClose').click()")
+    page.click("#guBackBtn")
     page.wait_for_timeout(250)
 
     # ---- 2) 확대/이동 ----
@@ -263,8 +264,8 @@ with sync_playwright() as p:
     page.mouse.move(pt["x"] + 3, pt["y"] + 2)
     page.mouse.up()
     page.wait_for_timeout(300)
-    ok("desktop small tap jitter (<=6px) still opens zone", page.evaluate("document.getElementById('zonePanel').classList.contains('open')"), page.inner_text("#zonePanelTitle"))
-    page.evaluate("document.getElementById('zonePanelClose').click()")
+    ok("desktop small tap jitter (<=6px) still unfolds gu", page.evaluate("document.getElementById('guFocusView').classList.contains('open')"), page.inner_text("#guFocusTitle"))
+    page.click("#guBackBtn")
     page.wait_for_timeout(200)
     # 휠 확대
     page.mouse.move(cx, cy)
@@ -326,6 +327,7 @@ with sync_playwright() as p:
     ok("mobile badge tap opens bottom sheet", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and "서대문구" in page.inner_text("#zonePanelTitle"), page.inner_text("#zonePanelTitle"))
     shot(page, TAG + "_mobile_badge_panel")
     page.evaluate("document.getElementById('zonePanelClose').click()")
+    page.tap("#guBackBtn")
     page.wait_for_timeout(300)
 
     # + 버튼 두 번 → 256%

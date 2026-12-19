@@ -105,7 +105,7 @@ OVERLAP_JS = r"""() => {
 
 def check_all(page, prefix, logs):
     info = page.evaluate(INFO_JS)
-    ok(prefix + " zones 25 / dots 35 / clusters 8", info["zones"] == 25 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
+    ok(prefix + " zones 45 / dots 35 / clusters 8", info["zones"] == 45 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
     ok(prefix + " 지시선(leader-line) 전면 제거 = 0", info["leaders"] == 0, info["leaders"])
     ok(prefix + " 작은 동네 이름(zone-label) 전면 제거 = 0", info["zlabels"] == 0, info["zlabels"])
     ok(prefix + " 25개 자치구 굵은 경계선 레이어 = 25", info["guBorders"] == 25, info["guBorders"])
@@ -161,26 +161,37 @@ with sync_playwright() as p:
     shot(page, TAG + "_desktop_zoom256")
     ok("desktop zoom 256%", page.inner_text("#zoomLevel") == "256%", page.inner_text("#zoomLevel"))
     page.click("#zoomReset"); page.wait_for_timeout(200)
-    # 구 이름 클릭 → 단순화된 구 패널 ('OO구', 생활권 선택 0, '구역 땅' 헤더 0, 본진 목록 표시)
+    # 1단계 구 이름 클릭(서대문구) → 2단계 서대문구 4칸 크게 펼치기 → 3단계 칸 클릭 → 복귀
     page.locator('#seoulMap text.gu-label[data-gu="서대문구"]').click()
+    page.wait_for_timeout(350)
+    ok("desktop 서대문구 클릭 → 2단계 4칸 지도 크게 펼치기",
+       page.evaluate("document.getElementById('guFocusView').classList.contains('open')")
+       and page.locator("#guFocusSvg path.gu-sub-zone").count() == 4,
+       page.inner_text("#guFocusTitle"))
+    page.locator('#guFocusSvg path.gu-sub-zone[data-zone="seodaemun-yonsei"]').click()
     page.wait_for_timeout(300)
     body_txt = page.inner_text("#zonePanelBody")
-    ok("desktop 구 이름 클릭(서대문구) → 단순 구 패널 & 생활권 칩 0 & 본진 4곳",
+    ok("desktop 펼쳐진 서대문구에서 신촌·연세권 클릭 → 공격/방어 패널 (생활권 칩 0)",
        page.evaluate("document.getElementById('zonePanel').classList.contains('open')")
-       and page.inner_text("#zonePanelTitle") == "서대문구"
+       and "신촌" in page.inner_text("#zonePanelTitle")
        and page.locator("#zonePanelBody .gu-chip").count() == 0
-       and "구역 땅" not in body_txt
-       and page.locator("#zonePanelBody .zone-block.hq").count() == 4,
+       and "구역 땅" not in body_txt,
        page.inner_text("#zonePanelTitle"))
-    page.evaluate("document.getElementById('zonePanelClose').click()"); page.wait_for_timeout(200)
-    # 본진 핀 클릭 → 해당 구 패널 열리고 해당 본진 카드 포커스
-    page.locator('#seoulMap .hq-dot[data-school="yonsei"]').click()
+    page.evaluate("document.getElementById('zonePanelClose').click()")
+    page.click("#guBackBtn"); page.wait_for_timeout(200)
+    # 1칸짜리 구(강동구)도 동일하게 2단계 펼치기 → 칸 클릭 → 복귀
+    page.locator('#seoulMap text.gu-label[data-gu="강동구"]').click()
     page.wait_for_timeout(300)
-    ok("desktop 본진 핀 클릭(연세대) → 서대문구 패널 + 연세대 본진 포커스",
-       page.inner_text("#zonePanelTitle") == "서대문구"
-       and page.locator('#zonePanelBody .zone-block.hq.focused[data-hq-block="hq-yonsei"]').count() == 1,
-       page.inner_text("#zonePanelTitle"))
-    page.evaluate("document.getElementById('zonePanelClose').click()"); page.wait_for_timeout(200)
+    ok("desktop 1칸짜리 구(강동구) 클릭 → 2단계 1칸 크게 펼치기",
+       page.evaluate("document.getElementById('guFocusView').classList.contains('open')")
+       and page.locator("#guFocusSvg path.gu-sub-zone").count() == 1,
+       page.inner_text("#guFocusTitle"))
+    page.locator('#guFocusSvg path.gu-sub-zone[data-zone="gangdong"]').click()
+    page.wait_for_timeout(250)
+    ok("desktop 펼쳐진 강동구 칸 클릭 → 패널 열림 & 복귀",
+       page.inner_text("#zonePanelTitle") == "강동구", page.inner_text("#zonePanelTitle"))
+    page.evaluate("document.getElementById('zonePanelClose').click()")
+    page.click("#guBackBtn"); page.wait_for_timeout(200)
     # 35개 본진 / 45개 구역 전체 3상태(점령 전 · 전 구역 동시 교전 중 · 점령 후) HQ 핀 전수 검증
     ALL35_JS = r"""() => {
       const G = window.UnivGame;
@@ -273,7 +284,7 @@ with sync_playwright() as p:
        and len(all35_states["hqSelfErr"]) == 0 and len(all35_states["guStackErr"]) == 0 and all35_states["stolenAll"] == 35,
        all35_states)
     # 구역 선택 → 선택 외곽선이 굵은 경계선 위 레이어에 표시
-    page.evaluate("UnivApp.openZonePanel('seodaemun')"); page.wait_for_timeout(350)
+    page.evaluate("UnivApp.openZonePanel('seodaemun-ewha')"); page.wait_for_timeout(350)
     sel = page.evaluate("[...document.querySelectorAll('#seoulMap .zone-outline')].map(e => e.getAttribute('class'))")
     ok("desktop 구역 선택 시 선택 외곽선 표시(#1: zone-outline selected)", any("selected" in c for c in sel), sel)
     ok("desktop 보호막 구역 외곽선 표시(zone-outline shielded)", any("shielded" in c for c in sel), sel)

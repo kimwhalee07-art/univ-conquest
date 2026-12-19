@@ -25,6 +25,7 @@
     seoulMap: $('seoulMap'), mapOverlay: $('mapOverlay'), mapFx: $('mapFx'),
     bandN: $('bandN'), bandS: $('bandS'), bandW: $('bandW'), bandE: $('bandE'),
     zoomControls: $('zoomControls'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'), zoomReset: $('zoomReset'), zoomLevel: $('zoomLevel'),
+    guFocusView: $('guFocusView'), guBackBtn: $('guBackBtn'), guFocusTitle: $('guFocusTitle'), guFocusSub: $('guFocusSub'), guFocusSvg: $('guFocusSvg'),
     quizBtn: $('quizBtn'), quizMeta: $('quizMeta'), quizBtnMobile: $('quizBtnMobile'), mobileMe: $('mobileMe'),
     meCard: $('meCard'), feedList: $('feedList'),
     scrim: $('scrim'), zonePanel: $('zonePanel'), zonePanelTitle: $('zonePanelTitle'), zonePanelBody: $('zonePanelBody'), zonePanelClose: $('zonePanelClose'),
@@ -34,6 +35,7 @@
   };
 
   var ui = {
+    focusedGu: null,
     selectedZone: null, focusHq: null,
     authNotice: null, otpEmail: null, otpMatch: null,
     spend: null
@@ -556,6 +558,155 @@
     });
     syncZoneOutlines();
     updateBadgeStates();
+    if (ui.focusedGu) renderGuFocus();
+  }
+
+  /* =========================================================
+     2단계: 선택한 구 지도 크게 펼치기 (1~6칸 실제 폴리곤)
+     ========================================================= */
+  function enterGuView(gu) {
+    if (!gu || !guGeo[gu]) return;
+    ui.focusedGu = gu;
+    els.guFocusView.classList.add('open');
+    els.guFocusView.setAttribute('aria-hidden', 'false');
+    renderGuFocus();
+  }
+
+  function exitGuView() {
+    ui.focusedGu = null;
+    els.guFocusView.classList.remove('open');
+    els.guFocusView.setAttribute('aria-hidden', 'true');
+    if (els.zonePanel.classList.contains('open')) closeZonePanel();
+  }
+
+  function renderGuFocus() {
+    var gu = ui.focusedGu;
+    if (!gu || !guGeo[gu]) return;
+    var gg = guGeo[gu];
+    var zids = gg.zones || [];
+    var gb = (MAP.gu_borders || []).find(function (b) { return b.gu === gu; });
+    if (!gb) return;
+    var bb = gb.bbox;
+    var padX = Math.max(12, bb[2] * 0.14);
+    var padY = Math.max(12, bb[3] * 0.14);
+    var vx = bb[0] - padX, vy = bb[1] - padY, vw = bb[2] + padX * 2, vh = bb[3] + padY * 2;
+    var unit = Math.max(vw, vh);
+
+    els.guFocusTitle.textContent = gu + ' · ' + zids.length + '개 구역';
+    els.guFocusSub.textContent = zids.length > 1 ? '원하는 칸을 눌러 공격·방어' : '구역을 눌러 공격·방어';
+
+    var svg = els.guFocusSvg;
+    svg.innerHTML = '';
+    svg.setAttribute('viewBox', vx.toFixed(1) + ' ' + vy.toFixed(1) + ' ' + vw.toFixed(1) + ' ' + vh.toFixed(1));
+
+    var gZones = svgEl('g', { 'class': 'gu-focus-zones' });
+    var gOuter = svgEl('g', { 'class': 'gu-focus-outer-layer' });
+    var gLabels = svgEl('g', { 'class': 'gu-focus-labels' });
+    var gHqs = svgEl('g', { 'class': 'gu-focus-hqs' });
+    svg.appendChild(gZones);
+    svg.appendChild(gOuter);
+    svg.appendChild(gLabels);
+    svg.appendChild(gHqs);
+
+    // 1) 구 안의 모든 생활권 칸(1~6칸) 폴리곤
+    zids.forEach(function (zid) {
+      var z = G.ZONE_MAP[zid];
+      var st = state.zones[zid];
+      var owner = st.owner ? G.SCHOOLS[st.owner] : null;
+      var cls = 'gu-sub-zone' + (ui.selectedZone === zid ? ' selected' : '') + (G.isShielded(st.shieldUntil) ? ' shielded' : '');
+      var p = svgEl('path', { d: z.path, 'class': cls, fill: owner ? owner.color : EMPTY_FILL });
+      p.dataset.zone = zid;
+      p.appendChild(svgEl('title', null, z.name + ' · ' + (owner ? owner.name + ' 점령 중' : '빈 땅') + ' · 목표 ' + G.landTarget(zid) + 'P'));
+      gZones.appendChild(p);
+    });
+
+    // 2) 구 외곽 굵은 경계
+    gOuter.appendChild(svgEl('path', { d: gb.path, 'class': 'gu-focus-outer' }));
+
+    // 3) 각 칸의 이름 + 상태 라벨 (구 안의 모든 본진 핀 회피)
+    var multi = zids.length > 1;
+    var fsBase = clamp(unit * (multi ? 0.036 : 0.054), 4.0, multi ? 10.5 : 16);
+    var pinScale = clamp(unit / (multi ? 290 : 200), 0.28, multi ? 0.68 : 0.95);
+    var guHqPts = [];
+    zids.forEach(function (zid) {
+      G.ZONE_MAP[zid].hqs.forEach(function (hid) { guHqPts.push(G.HQS[hid].pos); });
+    });
+    zids.forEach(function (zid) {
+      var z = G.ZONE_MAP[zid];
+      var st = state.zones[zid];
+      var geo = zoneGeo[zid];
+      var owner = st.owner ? G.SCHOOLS[st.owner] : null;
+      var contested = G.isContestedZone(zid);
+      var target = G.landTarget(zid);
+      var fs = clamp(Math.min(fsBase, geo.r * (multi ? 0.42 : 0.56)), 3.6, fsBase);
+      var lx = geo.vc[0], ly = geo.vc[1];
+      if (guHqPts.length) {
+        var zbb = z.bbox;
+        var best = null;
+        var cands = [[geo.vc[0], geo.vc[1]]];
+        for (var i = 0; i < 7; i++) for (var j = 0; j < 7; j++) {
+          var px = zbb[0] + zbb[2] * (i + 0.5) / 7, py = zbb[1] + zbb[3] * (j + 0.5) / 7;
+          if (pointInPoly(px, py, geo.pts)) cands.push([px, py]);
+        }
+        var clearNeed = 17 * pinScale + fs;
+        for (var k = 0; k < cands.length; k++) {
+          var cx = cands[k][0], cy = cands[k][1];
+          var dHq = Infinity;
+          for (var h = 0; h < guHqPts.length; h++) {
+            var dd = Math.hypot(cx - guHqPts[h][0], cy - guHqPts[h][1]);
+            if (dd < dHq) dHq = dd;
+          }
+          var dEdge = Infinity;
+          for (var e = 0, en = geo.pts.length; e < en; e++) {
+            var a = geo.pts[e], b = geo.pts[(e + 1) % en];
+            var de = distToSeg(cx, cy, a[0], a[1], b[0], b[1]);
+            if (de < dEdge) dEdge = de;
+          }
+          var sc = (dHq < clearNeed ? -1000 : 0) + Math.min(dHq, clearNeed + 12) * 1.6 + Math.min(dEdge, geo.r) * 2.0;
+          if (!best || sc > best.sc) best = { x: cx, y: cy, sc: sc };
+        }
+        if (best) { lx = best.x; ly = best.y; }
+      }
+      var labelTxt = (contested ? '⚔️ ' : '') + z.name;
+      var t1 = svgEl('text', {
+        'class': 'gu-sub-label', x: lx.toFixed(1), y: (ly - fs * 0.48).toFixed(1),
+        'font-size': fs.toFixed(1), 'stroke-width': (fs * 0.26).toFixed(1)
+      }, labelTxt);
+      var subTxt = (owner ? owner.short + ' · ' : '빈 땅 · ') + target.toLocaleString() + 'P';
+      var t2 = svgEl('text', {
+        'class': 'gu-sub-meta', x: lx.toFixed(1), y: (ly + fs * 0.70).toFixed(1),
+        'font-size': (fs * 0.76).toFixed(1), 'stroke-width': (fs * 0.22).toFixed(1)
+      }, subTxt);
+      gLabels.appendChild(t1);
+      gLabels.appendChild(t2);
+    });
+
+    // 4) 구 안의 모든 본진 핀(최상단·클리핑 없음)
+    zids.forEach(function (zid) {
+      var z = G.ZONE_MAP[zid];
+      z.hqs.forEach(function (hid) {
+        var hq = G.HQS[hid];
+        var h = state.hqs[hid];
+        var owner = G.SCHOOLS[h.owner];
+        var orig = G.SCHOOLS[h.originalOwner];
+        var stolen = h.owner !== h.originalOwner;
+        var g = svgEl('g', {
+          'class': 'gu-hq-pin' + (stolen ? ' stolen' : '') + (ui.selectedZone === zid ? ' selected' : ''),
+          transform: 'translate(' + hq.pos[0] + ',' + hq.pos[1] + ') scale(' + pinScale.toFixed(3) + ')'
+        });
+        g.dataset.zone = zid;
+        g.dataset.hq = hid;
+        g.dataset.school = hq.schoolId;
+        g.appendChild(svgEl('title', null, hq.name + ' · ' + owner.name + ' · 누르면 공격/방어'));
+        g.appendChild(svgEl('rect', { 'class': 'dot-halo', x: -10, y: -11.5, width: 20, height: 21, rx: 2 }));
+        g.appendChild(svgEl('path', { 'class': 'dot-crown', d: 'M-7,-7 L-7,-10 L-4,-10 L-4,-8 L-1.5,-8 L-1.5,-10 L1.5,-10 L1.5,-8 L4,-8 L4,-10 L7,-10 L7,-7 Z', 'stroke-width': 1.4 }));
+        g.appendChild(svgEl('rect', { 'class': 'dot-bg', x: -7, y: -7, width: 14, height: 14, 'stroke-width': 2 }));
+        g.appendChild(svgEl('rect', { 'class': 'dot-fill', x: -4.2, y: -4.2, width: 8.4, height: 8.4, fill: owner.color, 'stroke-width': 1 }));
+        if (stolen) g.appendChild(svgEl('rect', { fill: '#C0392B', stroke: '#2B2520', 'stroke-width': 0.9, x: 5, y: -13, width: 5, height: 5 }));
+        g.appendChild(svgEl('text', { x: 0, y: 13.5, 'font-size': 8.5, 'stroke-width': 2.6 }, orig.short + ' 본진'));
+        gHqs.appendChild(g);
+      });
+    });
   }
 
   /* =========================================================
@@ -752,6 +903,7 @@
   function bindMapGestures() {
     els.mapFrame.addEventListener('pointerdown', function (e) {
       suppressClick = false;
+      if (ui.focusedGu) return;
       if (e.target.closest && e.target.closest('.zoom-controls')) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -817,6 +969,7 @@
     }, true);
 
     els.mapFrame.addEventListener('wheel', function (e) {
+      if (ui.focusedGu) return;
       e.preventDefault();
       var p = localPoint(e);
       var unit = e.deltaMode === 1 ? 32 : 1;
@@ -828,12 +981,35 @@
     els.zoomOut.addEventListener('click', function () { zoomBy(1 / ZOOM_STEP); });
     els.zoomReset.addEventListener('click', zoomReset);
 
-    // 구역·도트·교전 클러스터·바깥 이름표 클릭 → 구역 상세
+    // 1단계 서울 전체 지도 클릭:
+    // - 바깥 대학 이름표(.uni-badge) 클릭 → 해당 구 펼치기 + 해당 대학 본진 구역 패널 바로 열기
+    // - 지도 안쪽(구 폴리곤 · 구 이름표 · 본진 핀 · 교전 클러스터) 클릭 → 2단계: 해당 구 지도 크게 펼치기
     els.mapZoom.addEventListener('click', function (e) {
+      var badge = e.target.closest ? e.target.closest('.uni-badge') : null;
+      if (badge && badge.dataset.zone) {
+        var bz = G.ZONE_MAP[badge.dataset.zone];
+        if (bz) enterGuView(bz.gu);
+        openZonePanel(badge.dataset.zone, badge.dataset.hq || null);
+        return;
+      }
+      var guLbl = e.target.closest ? e.target.closest('text.gu-label[data-gu]') : null;
+      if (guLbl && guLbl.dataset.gu) {
+        enterGuView(guLbl.dataset.gu);
+        return;
+      }
+      var zEl = e.target.closest ? e.target.closest('[data-zone]') : null;
+      if (!zEl) return;
+      var z = G.ZONE_MAP[zEl.dataset.zone];
+      if (z) enterGuView(z.gu);
+    });
+
+    // 2단계 펼쳐진 구 지도 안의 칸·본진 핀 클릭 → 3단계: 그 칸 점령/방어 패널
+    els.guFocusSvg.addEventListener('click', function (e) {
       var el = e.target.closest ? e.target.closest('[data-zone]') : null;
       if (!el) return;
       openZonePanel(el.dataset.zone, el.dataset.hq || null);
     });
+    els.guBackBtn.addEventListener('click', function () { exitGuView(); });
   }
 
   /* =========================================================
@@ -900,13 +1076,13 @@
         '<div><div class="me-name">' + (sc ? sc.name : u.nickname + ' · 학교 미선택') + '</div>' +
         '<div class="me-status">' + (u.verified
           ? ('<span class="ok">🎓 ' + esc(u.verifiedDomain) + ' 인증</span>' + (limited ? ' · 하루 5판' : ' · 무제한') + ' · 🎁 응모권')
-          : ('<span class="warn">미인증</span>' + (limited ? ' · 하루 3판' : ' · 무제한') + ' · 저축 100P · 🎁 X')) + '</div></div></div>' +
+          : ('<span class="warn">미인증</span>' + (limited ? ' · 하루 3판' : ' · 무제한') + ' · 저축 300P · 🎁 X')) + '</div></div></div>' +
         '<div class="me-points"><span class="num">' + u.balance + '</span><span class="unit">P 보유</span>' +
         '<span class="trial">' + (limited ? ('오늘 남은 판 ' + left2 + '/' + G.roundLimit()) : ('무제한 · ' + u.daily.roundsUsed + '판')) + '</span></div>' +
         '<div class="me-bars">' +
         '<div class="mini-stat"><div class="k">오늘 저축 (상한 ' + cap + 'P)</div><div class="v">' + u.daily.saved + ' / ' + cap + 'P</div></div>' +
         '<div class="mini-stat"><div class="k">' + (u.verified ? '🎁 기프티콘 응모권' : '🎓 학교 메일 인증') + '</div>' +
-        '<div class="v">' + (u.verified ? (u.gifticonTickets > 0 ? '1장 보유' : '오늘 사용 완료 ✓') : '→ 저축 200P·🎁') + '</div></div></div>' +
+        '<div class="v">' + (u.verified ? (u.gifticonTickets > 0 ? '1장 보유' : '오늘 사용 완료 ✓') : '→ 저축 400P·🎁') + '</div></div></div>' +
         '<div class="me-actions">' + (u.verified ? '' : '<button type="button" class="pbtn purple small" data-me="info">🎓 학교 메일 인증</button>') +
         '<button type="button" class="pbtn ghost small" data-me="info">내 정보</button>' +
         '<button type="button" class="pbtn ghost small" data-me="rank">🏆 랭킹</button></div>';
@@ -958,7 +1134,7 @@
     var st = state.zones[zid];
     var my = state.user.kakao ? state.user.mySchool : null;
     var owner = st.owner ? G.SCHOOLS[st.owner] : null;
-    els.zonePanelTitle.textContent = z.gu;
+    els.zonePanelTitle.textContent = z.name === z.gu ? z.gu : (z.name + ' · ' + z.gu);
 
     var html = '';
 
@@ -1147,8 +1323,8 @@
     var u = state.user;
     return '<div class="tier-grid">' +
       '<div class="tier-box' + (!u.kakao ? ' now' : '') + '"><span class="t-ico">👤</span><b>비로그인</b> 3판 체험<br>점수 저장 X</div>' +
-      '<div class="tier-box' + (u.kakao && !u.verified ? ' now' : '') + '"><span class="t-ico">💬</span><b>카카오</b> 하루 3판<br>저축 최대 100P</div>' +
-      '<div class="tier-box' + (u.verified ? ' now' : '') + '"><span class="t-ico">🎓</span><b>학교메일 인증</b> 하루 5판<br>저축 200P + 🎁응모권</div>' +
+      '<div class="tier-box' + (u.kakao && !u.verified ? ' now' : '') + '"><span class="t-ico">💬</span><b>카카오</b> ' + (G.isRoundLimited() ? '하루 3판' : '무제한') + '<br>저축 최대 300P</div>' +
+      '<div class="tier-box' + (u.verified ? ' now' : '') + '"><span class="t-ico">🎓</span><b>학교메일 인증</b> ' + (G.isRoundLimited() ? '하루 5판' : '무제한') + '<br>저축 400P + 🎁응모권</div>' +
       '</div>';
   }
 
@@ -1193,7 +1369,7 @@
           : '메일 인증 전에도 학교를 고르면 그 학교 이름으로 참전합니다.') + '</div></div>';
 
       if (!u.verified) {
-        html += '<div class="auth-section"><h4>🎓 학교 메일 인증 — 하루 5판 · 저축 200P · 기프티콘 응모권</h4>' +
+        html += '<div class="auth-section"><h4>🎓 학교 메일 인증 — 저축 400P · 기프티콘 응모권</h4>' +
           '<div class="field-row">' +
           '<input class="pixel-input" id="schoolEmail" type="email" placeholder="학번@yonsei.ac.kr" autocomplete="off" spellcheck="false">' +
           '<button class="pbtn gold" id="sendCodeBtn" type="button">인증코드 받기</button></div>' +
@@ -1319,10 +1495,10 @@
             return;
           }
           var schoolTxt = r.match.schoolId ? G.SCHOOLS[r.match.schoolId].name + ' ' : '';
-          toast('🎓 ' + schoolTxt + '학교 메일 인증 완료! 하루 5판 · 저축 200P · 🎁 응모권 1장 획득!', 'ok');
-          G.addFeed(G.badgeHtml(state.user.mySchool) + '🎓 <b>' + schoolTxt + '학교 메일 인증 완료</b> — 하루 5판 · 저축 200P · 기프티콘 응모권 1장!', 'qz');
+          toast('🎓 ' + schoolTxt + '학교 메일 인증 완료! 저축 400P · 🎁 응모권 1장 획득!', 'ok');
+          G.addFeed(G.badgeHtml(state.user.mySchool) + '🎓 <b>' + schoolTxt + '학교 메일 인증 완료</b> — 저축 400P · 기프티콘 응모권 1장!', 'qz');
           renderAll();
-          ui.authNotice = '🎓 학교 메일 인증 완료! 이제 하루 <b>5판</b>, 저축 최대 <b>200P</b>, <b>기프티콘 응모권</b>이 열렸어요.';
+          ui.authNotice = '🎓 학교 메일 인증 완료! 이제 저축 최대 <b>400P</b>, <b>기프티콘 응모권</b>이 열렸어요.';
           renderAuthBody();
         });
         otpInput.focus();
@@ -1675,6 +1851,7 @@
         if (els.modalLayer.classList.contains('open')) closeModal();
         else if (els.zonePanel.classList.contains('open')) closeZonePanel();
         else if (els.rankPanel.classList.contains('open')) closeRankPanel();
+        else if (ui.focusedGu) exitGuView();
       }
     });
 
@@ -1756,6 +1933,9 @@
 
     // 외부(테스트/디버그) 접근용
     window.UnivApp = {
+      enterGuView: enterGuView,
+      exitGuView: exitGuView,
+      getFocusedGu: function () { return ui.focusedGu; },
       openZonePanel: openZonePanel,
       openAuthModal: openAuthModal,
       openQuizModal: openQuizModal,

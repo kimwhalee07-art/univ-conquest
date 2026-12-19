@@ -5,8 +5,8 @@
 window.UnivGame = (function () {
   'use strict';
 
-  var STORAGE_KEY = 'univ_conquest_state_v5';
-  var STATE_VERSION = 5;
+  var STORAGE_KEY = 'univ_conquest_state_v6';
+  var STATE_VERSION = 6;
 
   var RULES = {
     EMPTY_TARGET: 100,
@@ -24,8 +24,8 @@ window.UnivGame = (function () {
     TRIAL_ROUNDS: 3,                         // 비로그인 체험 3판 (제한 활성 시)
     DAILY_ROUNDS_UNVERIFIED: 3,              // 카카오 미인증 하루 3판 (제한 활성 시)
     DAILY_ROUNDS_VERIFIED: 5,                // 학교메일 인증 하루 5판 (제한 활성 시)
-    DAILY_CAP_UNVERIFIED: 100,               // 미인증 저축 최대 100P
-    DAILY_CAP_VERIFIED: 200                  // 인증 저축 최대 200P
+    DAILY_CAP_UNVERIFIED: 300,               // 미인증 저축 최대 300P
+    DAILY_CAP_VERIFIED: 400                  // 인증 저축 최대 400P
   };
 
   var MAP = window.MAP_DATA;
@@ -167,42 +167,42 @@ window.UnivGame = (function () {
       h.gauges = gauges || {};
     }
 
-    // 1) 서대문구: 연세대 땅, 고려대·서강대 교전 중 ⚔️
-    setZone('seodaemun', 'yonsei', 0, { korea: 140, sogang: 60 });
-    // 2) 성북구: 고려대 땅 + 고려대 본진에 연세대·서울대 침공 ⚔️ + 성신여대 본진 재탈환 도전 중
-    setZone('seongbuk', 'korea', 0, { yonsei: 110 });
+    // 1) 신촌·연세권: 연세대 땅, 고려대·서강대 교전 중 ⚔️
+    setZone('seodaemun-yonsei', 'yonsei', 0, { korea: 140, sogang: 60 });
+    // 2) 안암·고려권: 고려대 땅 + 고려대 본진에 연세대·서울대 침공 ⚔️
+    setZone('seongbuk-korea', 'korea', 0, { yonsei: 110 });
     setHq('hq-korea', 'korea', 0, { yonsei: 620, snu: 180 });
-    setHq('hq-sungshin', 'korea', 0, { sungshin: 120 });
-    // 3) 관악구: 서울대 땅, 중앙대·숭실대 교전 ⚔️
+    // 3) 관악·서울대권: 서울대 땅, 중앙대·숭실대 교전 ⚔️
     setZone('gwanak', 'snu', 0, { cau: 150, soongsil: 90 });
     setHq('hq-snu', 'snu', 0, { cau: 340 });
-    // 4) 종로구: 성균관대 땅 + 본진 교전 ⚔️
-    setZone('jongno', 'skku', 0, { korea: 175 });
+    // 4) 혜화·성균관권: 성균관대 땅 + 본진 교전 ⚔️
+    setZone('jongno-skku', 'skku', 0, { korea: 175 });
     setHq('hq-skku', 'skku', 0, { korea: 400 });
-    // 5) 마포구: 서강대 땅 + 2시간 보호막 데모(1시간 24분 남음) 🛡️
-    setZone('mapo', 'sogang', 84, { ewha: 120 });
-    // 6) 광진구: 건국대 땅, 세종대 교전 ⚔️
-    setZone('gwangjin', 'konkuk', 0, { sejong: 160 });
+    // 5) 신수·서강권: 서강대 땅 + 2시간 보호막 데모(1시간 24분 남음) 🛡️
+    setZone('mapo-sogang', 'sogang', 84, { ewha: 120 });
+    // 6) 화양·건국권: 건국대 땅, 세종대 교전 ⚔️
+    setZone('gwangjin-konkuk', 'konkuk', 0, { sejong: 160 });
     setHq('hq-konkuk', 'konkuk', 0, { sejong: 150 });
-    // 7) 동작구: 중앙대 땅 + 본진 교전 ⚔️
-    setZone('dongjak', 'cau', 0, { soongsil: 130 });
+    // 7) 흑석·중앙권: 중앙대 땅 + 본진 교전 ⚔️
+    setZone('dongjak-cau', 'cau', 0, { soongsil: 130 });
     setHq('hq-cau', 'cau', 0, { soongsil: 220 });
-    // 8) 성동구: 한양대 땅, 경희대 교전 ⚔️
-    setZone('seongdong', 'hanyang', 0, { kyunghee: 110 });
+    // 8) 돈암·성신권: 고려대가 성신여대 본진을 뺏은 상태 → 성신여대 재탈환 300P 도전 중
+    setZone('seongbuk-sungshin', 'korea', 0, { sungshin: 80 });
+    setHq('hq-sungshin', 'korea', 0, { sungshin: 120 });
 
     // ---- 전광판 / 피드 시드 ----
     s.billboard = [
       { text: '🚨 속보! 고려대가 성신여대 본진을 점령했습니다! (+10점)', cls: 'bb-alert', at: now - 8 * 60000 },
-      { text: '⚔️ 연세대, 성북구 고려대 본진에 620P 대형 공세!', cls: '', at: now - 12 * 60000 },
+      { text: '⚔️ 연세대, 안암·고려권 본진에 620P 대형 공세!', cls: '', at: now - 12 * 60000 },
       { text: '🎓 문제당 10초 · 3문제로 점수를 따서 우리 학교 깃발을 꽂아라!', cls: '', at: now - 60 * 60000 }
     ];
     s.feed = [
       { html: badgeHtml('korea') + '고려대가 성신여대 본진을 점령했다! <b>+10점</b>', cls: 'cap', at: now - 8 * 60000 },
       { html: badgeHtml('yonsei') + '연세대가 고려대 본진에 <b>620P</b>를 쏟아붓는 중 (목표 2,000)', cls: '', at: now - 12 * 60000 },
       { html: badgeHtml('sungshin') + '성신여대, 본진 재탈환에 <b>120P</b> 투입 (원래 주인 목표 300P)', cls: '', at: now - 16 * 60000 },
-      { html: badgeHtml('cau') + '중앙대가 관악구에 <b>150P</b> 공격 중 (목표 200)', cls: '', at: now - 19 * 60000 },
-      { html: badgeHtml('sogang') + '서강대가 마포구에 <b>2시간 보호막</b>을 켰다 🛡️', cls: '', at: now - 23 * 60000 },
-      { html: badgeHtml('yonsei') + '서대문구 방어선 — 고려대 140P · 서강대 60P 교전 중', cls: 'def', at: now - 31 * 60000 }
+      { html: badgeHtml('cau') + '중앙대가 관악·서울대권 땅에 <b>150P</b> 공격 중 (목표 200)', cls: '', at: now - 19 * 60000 },
+      { html: badgeHtml('sogang') + '서강대가 신수·서강권에 <b>2시간 보호막</b>을 켰다 🛡️', cls: '', at: now - 23 * 60000 },
+      { html: badgeHtml('yonsei') + '신촌·연세권 방어선 — 고려대 140P · 서강대 60P 교전 중', cls: 'def', at: now - 31 * 60000 }
     ];
     return s;
   }

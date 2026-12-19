@@ -62,8 +62,8 @@
 | 단계 | 하루 판 수 | 저축 상한 | 기프티콘 | 비고 |
 |---|---|---|---|---|
 | 비로그인 | 3판 체험 | 저장 불가(누적 후 로그인 시 일괄 반영) | ✗ | 3판 소진 시 카카오 로그인 유도 |
-| 카카오(미인증) | 3판 | 100P | ✗ | 내 학교 선택 가능 |
-| 카카오 + 학교메일 인증 | 5판 | 200P | 🎁 응모권 1장 | `*.ac.kr` + `skku.edu`/`dongguk.edu`/`korea.edu` 예외, 도메인→학교 자동 매칭 |
+| 카카오(미인증) | 3판 (테스트 중 무제한) | 300P | ✗ | 내 학교 선택 가능 |
+| 카카오 + 학교메일 인증 | 5판 (테스트 중 무제한) | 400P | 🎁 응모권 1장 | `*.ac.kr` + `skku.edu`/`dongguk.edu`/`korea.edu` 예외, 도메인→학교 자동 매칭 |
 
 - [x] `js/auth.js`: OAuth/OTP 핸들러 인터페이스(`loginWithKakao`, `sendSchoolCode`, `verifySchoolCode`, `matchSchool`) + Mock/Live 프로바이더 스위치
 - [x] `api/auth/*`: Vercel 서버리스 스텁(키 미설정 시 503 JSON 안내)
