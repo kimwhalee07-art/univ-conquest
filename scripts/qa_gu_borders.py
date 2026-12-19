@@ -105,14 +105,14 @@ OVERLAP_JS = r"""() => {
 
 def check_all(page, prefix, logs):
     info = page.evaluate(INFO_JS)
-    ok(prefix + " zones 45 / dots 35 / clusters 8", info["zones"] == 45 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
+    ok(prefix + " zones 25 / dots 35 / clusters 8", info["zones"] == 25 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
     ok(prefix + " 지시선(leader-line) 전면 제거 = 0", info["leaders"] == 0, info["leaders"])
     ok(prefix + " 작은 동네 이름(zone-label) 전면 제거 = 0", info["zlabels"] == 0, info["zlabels"])
     ok(prefix + " 25개 자치구 굵은 경계선 레이어 = 25", info["guBorders"] == 25, info["guBorders"])
     gs = info["guStroke"] or {}
     ok(prefix + " 자치구 경계선 stroke-width 2.5~3px · #2B2520 · 굵은 선", 2.5 <= gs.get("w", 0) <= 3.2 and gs.get("color") == "rgb(43, 37, 32)" and gs.get("pe") == "none", gs)
     zs = info["zoneStroke"] or {}
-    ok(prefix + " 생활권 분할선은 얇은 점선(경계선보다 얇음)", zs.get("w", 9) <= 1.5 and zs.get("w", 9) < gs.get("w", 0) and zs.get("dash", "none") not in ("none", ""), zs)
+    ok(prefix + " 생활권 분할 점선 전면 제거 (stroke-dasharray=none)", zs.get("dash", "none") in ("none", ""), zs)
     ok(prefix + " 레이어 순서: 자치구경계 → 구이름 → 교전클러스터 → 본진핀(최상단)", info["layerOrderOk"], info["layerOrderOk"])
     labels = info["labels"]
     texts = [L["text"] for L in labels]
@@ -161,14 +161,25 @@ with sync_playwright() as p:
     shot(page, TAG + "_desktop_zoom256")
     ok("desktop zoom 256%", page.inner_text("#zoomLevel") == "256%", page.inner_text("#zoomLevel"))
     page.click("#zoomReset"); page.wait_for_timeout(200)
-    # 구 이름 클릭 → 상세 패널 열림 & 9개 분할 구 생활권 선택 칩
+    # 구 이름 클릭 → 단순화된 구 패널 ('OO구', 생활권 선택 0, '구역 땅' 헤더 0, 본진 목록 표시)
     page.locator('#seoulMap text.gu-label[data-gu="서대문구"]').click()
     page.wait_for_timeout(300)
-    ok("desktop 구 이름 클릭(서대문구) → 패널 열림 & 생활권 4개 칩", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and page.locator("#zonePanelBody .gu-chip").count() == 4, page.inner_text("#zonePanelTitle"))
+    body_txt = page.inner_text("#zonePanelBody")
+    ok("desktop 구 이름 클릭(서대문구) → 단순 구 패널 & 생활권 칩 0 & 본진 4곳",
+       page.evaluate("document.getElementById('zonePanel').classList.contains('open')")
+       and page.inner_text("#zonePanelTitle") == "서대문구"
+       and page.locator("#zonePanelBody .gu-chip").count() == 0
+       and "구역 땅" not in body_txt
+       and page.locator("#zonePanelBody .zone-block.hq").count() == 4,
+       page.inner_text("#zonePanelTitle"))
     page.evaluate("document.getElementById('zonePanelClose').click()"); page.wait_for_timeout(200)
-    page.locator('#seoulMap text.gu-label[data-gu="마포구"]').click()
+    # 본진 핀 클릭 → 해당 구 패널 열리고 해당 본진 카드 포커스
+    page.locator('#seoulMap .hq-dot[data-school="yonsei"]').click()
     page.wait_for_timeout(300)
-    ok("desktop 2분할 구 이름 클릭(마포구) → 생활권 2개 칩", page.locator("#zonePanelBody .gu-chip").count() == 2, page.inner_text("#zonePanelTitle"))
+    ok("desktop 본진 핀 클릭(연세대) → 서대문구 패널 + 연세대 본진 포커스",
+       page.inner_text("#zonePanelTitle") == "서대문구"
+       and page.locator('#zonePanelBody .zone-block.hq.focused[data-hq-block="hq-yonsei"]').count() == 1,
+       page.inner_text("#zonePanelTitle"))
     page.evaluate("document.getElementById('zonePanelClose').click()"); page.wait_for_timeout(200)
     # 35개 본진 / 45개 구역 전체 3상태(점령 전 · 전 구역 동시 교전 중 · 점령 후) HQ 핀 전수 검증
     ALL35_JS = r"""() => {
@@ -262,7 +273,7 @@ with sync_playwright() as p:
        and len(all35_states["hqSelfErr"]) == 0 and len(all35_states["guStackErr"]) == 0 and all35_states["stolenAll"] == 35,
        all35_states)
     # 구역 선택 → 선택 외곽선이 굵은 경계선 위 레이어에 표시
-    page.evaluate("UnivApp.openZonePanel('seodaemun-ewha')"); page.wait_for_timeout(350)
+    page.evaluate("UnivApp.openZonePanel('seodaemun')"); page.wait_for_timeout(350)
     sel = page.evaluate("[...document.querySelectorAll('#seoulMap .zone-outline')].map(e => e.getAttribute('class'))")
     ok("desktop 구역 선택 시 선택 외곽선 표시(#1: zone-outline selected)", any("selected" in c for c in sel), sel)
     ok("desktop 보호막 구역 외곽선 표시(zone-outline shielded)", any("shielded" in c for c in sel), sel)

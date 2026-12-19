@@ -873,17 +873,20 @@
 
   function renderMe() {
     var u = state.user;
+    var limited = G.isRoundLimited();
     var html = '';
     if (!u.kakao) {
       var left = G.roundsLeft();
       html =
-        '<div class="panel-title"><span>🎮 내 상태</span><small>비로그인 체험</small></div>' +
+        '<div class="panel-title"><span>🎮 내 상태</span><small>' + (limited ? '비로그인 체험' : '무제한 테스트') + '</small></div>' +
         '<div class="me-top"><div class="me-badge empty">?</div>' +
         '<div><div class="me-name">게스트 탐험가</div>' +
-        '<div class="me-status">비로그인 체험 <span class="warn">' + left + '/3판</span> 남음 · 점수 저장 X</div></div></div>' +
+        '<div class="me-status">' + (limited
+          ? ('비로그인 체험 <span class="warn">' + left + '/3판</span> 남음 · 점수 저장 X')
+          : '<span class="ok">판수 무제한 테스트 중</span> · 로그인하면 지도 반영') + '</div></div></div>' +
         '<div class="me-points"><span class="num">' + u.pendingPoints + '</span><span class="unit">P 체험 점수 (미반영)</span></div>' +
         '<div class="me-bars">' +
-        '<div class="mini-stat"><div class="k">오늘 체험</div><div class="v">' + (3 - left) + ' / 3판</div></div>' +
+        '<div class="mini-stat"><div class="k">' + (limited ? '오늘 체험' : '플레이 판수') + '</div><div class="v">' + (limited ? ((3 - left) + ' / 3판') : (u.anonTrialUsed + '판 (무제한)')) + '</div></div>' +
         '<div class="mini-stat"><div class="k">로그인하면</div><div class="v">+' + u.pendingPoints + 'P 반영</div></div></div>' +
         '<div class="me-actions"><button type="button" class="pbtn gold" data-me="login">💬 카카오 로그인</button>' +
         '<button type="button" class="pbtn ghost small" data-me="info">혜택 보기</button></div>';
@@ -896,14 +899,14 @@
         '<div class="me-top"><div class="me-badge" style="background:' + (sc ? sc.color : '#8C7F6B') + '">' + (sc ? sc.short : '?') + '</div>' +
         '<div><div class="me-name">' + (sc ? sc.name : u.nickname + ' · 학교 미선택') + '</div>' +
         '<div class="me-status">' + (u.verified
-          ? '<span class="ok">🎓 ' + esc(u.verifiedDomain) + ' 인증</span> · 하루 5판 · 🎁 응모권'
-          : '<span class="warn">미인증</span> · 하루 3판 · 저축 100P · 🎁 X') + '</div></div></div>' +
+          ? ('<span class="ok">🎓 ' + esc(u.verifiedDomain) + ' 인증</span>' + (limited ? ' · 하루 5판' : ' · 무제한') + ' · 🎁 응모권')
+          : ('<span class="warn">미인증</span>' + (limited ? ' · 하루 3판' : ' · 무제한') + ' · 저축 100P · 🎁 X')) + '</div></div></div>' +
         '<div class="me-points"><span class="num">' + u.balance + '</span><span class="unit">P 보유</span>' +
-        '<span class="trial">오늘 남은 판 ' + left2 + '/' + G.roundLimit() + '</span></div>' +
+        '<span class="trial">' + (limited ? ('오늘 남은 판 ' + left2 + '/' + G.roundLimit()) : ('무제한 · ' + u.daily.roundsUsed + '판')) + '</span></div>' +
         '<div class="me-bars">' +
         '<div class="mini-stat"><div class="k">오늘 저축 (상한 ' + cap + 'P)</div><div class="v">' + u.daily.saved + ' / ' + cap + 'P</div></div>' +
         '<div class="mini-stat"><div class="k">' + (u.verified ? '🎁 기프티콘 응모권' : '🎓 학교 메일 인증') + '</div>' +
-        '<div class="v">' + (u.verified ? (u.gifticonTickets > 0 ? '1장 보유' : '오늘 사용 완료 ✓') : '→ 하루 5판·200P') + '</div></div></div>' +
+        '<div class="v">' + (u.verified ? (u.gifticonTickets > 0 ? '1장 보유' : '오늘 사용 완료 ✓') : '→ 저축 200P·🎁') + '</div></div></div>' +
         '<div class="me-actions">' + (u.verified ? '' : '<button type="button" class="pbtn purple small" data-me="info">🎓 학교 메일 인증</button>') +
         '<button type="button" class="pbtn ghost small" data-me="info">내 정보</button>' +
         '<button type="button" class="pbtn ghost small" data-me="rank">🏆 랭킹</button></div>';
@@ -911,14 +914,17 @@
     els.meCard.innerHTML = html;
 
     if (!u.kakao) {
-      els.mobileMe.innerHTML = '<b>체험 ' + G.roundsLeft() + '/3판</b>로그인하면 점수 반영';
+      els.mobileMe.innerHTML = limited
+        ? ('<b>체험 ' + G.roundsLeft() + '/3판</b>로그인하면 점수 반영')
+        : '<b>무제한 테스트 중</b>로그인하면 지도 반영';
     } else {
       var sc2 = u.mySchool ? G.SCHOOLS[u.mySchool] : null;
-      els.mobileMe.innerHTML = '<b>' + u.balance + 'P' + (sc2 ? ' · ' + sc2.short : '') + '</b>' + (u.verified ? '🎓 인증' : '미인증') + ' · 남은 판 ' + G.roundsLeft() + '/' + G.roundLimit();
+      els.mobileMe.innerHTML = '<b>' + u.balance + 'P' + (sc2 ? ' · ' + sc2.short : '') + '</b>' +
+        (u.verified ? '🎓 인증' : '미인증') + (limited ? (' · 남은 판 ' + G.roundsLeft() + '/' + G.roundLimit()) : ' · 무제한 테스트');
     }
     els.quizMeta.textContent = !u.kakao
-      ? ('체험 ' + G.roundsLeft() + '/3판 남음 · 로그인하면 지도 반영')
-      : ('오늘 남은 판 ' + G.roundsLeft() + '/' + G.roundLimit() + ' · 보유 ' + u.balance + 'P');
+      ? (limited ? ('체험 ' + G.roundsLeft() + '/3판 남음 · 로그인하면 지도 반영') : '지금은 판수 제한 없이 무제한 테스트 중 · 로그인하면 지도 반영')
+      : (limited ? ('오늘 남은 판 ' + G.roundsLeft() + '/' + G.roundLimit() + ' · 보유 ' + u.balance + 'P') : ('무제한 테스트 중 · 보유 ' + u.balance + 'P'));
   }
 
   function renderFeed() {
@@ -952,42 +958,30 @@
     var st = state.zones[zid];
     var my = state.user.kakao ? state.user.mySchool : null;
     var owner = st.owner ? G.SCHOOLS[st.owner] : null;
-    els.zonePanelTitle.textContent = z.name + ' · ' + z.gu;
+    els.zonePanelTitle.textContent = z.gu;
 
     var html = '';
 
-    // 소유 현황 스트립
-    html += '<div class="zone-owner-strip">' +
-      (owner ? badgeSpan(st.owner, 'lg') + '<b>' + owner.name + '</b> 점령 중' : '<span class="me-badge empty" style="width:32px;height:32px;font-size:16px">⚪</span><b>빈 땅 (무주지)</b>') +
-      shieldChipHtml(st.shieldUntil) +
-      '</div>';
-
-    // 같은 자치구에 생활권이 2개 이상이면(9개 분할 구 전체) 대학별 생활권 선택 칩
-    var guZones = G.GU_ZONES[z.gu] || [];
-    if (guZones.length >= 2) {
-      html += '<div class="zb-sub">🏫 ' + z.gu + ' 생활권 선택 (' + guZones.length + '개)</div>' +
-        '<div class="gu-chips">' + guZones.map(function (gid) {
-          var gz = G.ZONE_MAP[gid];
-          return '<button type="button" class="gu-chip' + (gid === zid ? ' active' : '') + '" data-act="gu-zone" data-zone="' + gid + '">' + gz.name + '</button>';
-        }).join('') + '</div>';
-    }
-
-    /* ---------- 1) 구역 땅 ---------- */
+    // 1) 선택한 구 점령 현황 & 공격/방어 바로 표시 ('생활권 선택' · '🏴 구역 땅' 헤더 없음)
     var landAtt = G.gaugeList('land', zid);
     var landTarget = G.landTarget(zid);
     var landShield = G.isShielded(st.shieldUntil);
     var iOwnLand = !!(my && st.owner === my);
     var landSub = owner
-      ? owner.name + ' 소유 땅 · 뺏으면 <b>+' + G.RULES.RANK_OWNED + '점</b> · 공격 목표 <b>' + landTarget + 'P</b>'
+      ? owner.name + ' 점령 중 · 뺏으면 <b>+' + G.RULES.RANK_OWNED + '점</b> · 공격 목표 <b>' + landTarget + 'P</b>'
       : '누구도 점령하지 않은 빈 땅 · 점령하면 <b>+' + G.RULES.RANK_EMPTY + '점</b> · 공격 목표 <b>' + landTarget + 'P</b>';
     if (landAtt.length) landSub += '<br><span class="alert">⚔️ 교전 중!</span> 1위 ' + G.SCHOOLS[landAtt[0].schoolId].name + ' ' + landAtt[0].value.toLocaleString() + 'P';
 
     var atkDisabled = iOwnLand || landShield;
-    var atkLabel = iOwnLand ? '🛡️ 우리 땅' : (landShield ? '🛡️ 보호막 ' + G.formatDuring(st.shieldUntil - Date.now()) : '⚔️ 공격 포인트 넣기');
+    var atkLabel = iOwnLand ? '🛡️ 우리 구역' : (landShield ? '🛡️ 보호막 ' + G.formatDuring(st.shieldUntil - Date.now()) : '⚔️ 공격 포인트 넣기');
     var defDisabled = !iOwnLand || landShield || landAtt.length === 0;
 
+    html += '<div class="zone-owner-strip">' +
+      (owner ? badgeSpan(st.owner, 'lg') + '<b>' + owner.name + '</b> 점령 중' : '<span class="me-badge empty" style="width:32px;height:32px;font-size:16px">⚪</span><b>빈 땅 (무주지)</b>') +
+      shieldChipHtml(st.shieldUntil) +
+      '</div>';
+
     html += '<div class="zone-block land">' +
-      '<div class="zb-head"><div class="zb-title">🏴 구역 땅</div><div class="zb-tag">목표 <b>' + landTarget + 'P</b></div></div>' +
       '<div class="zb-sub">' + landSub + '</div>' +
       '<div class="gauge-list">' +
       (landAtt.length
@@ -1001,7 +995,10 @@
       '<div class="zb-note">🛡 방어 포인트는 공격 중인 1위 학교의 게이지부터 그만큼 깎아서 저지합니다.</div>' +
       '</div>';
 
-    /* ---------- 2) 본진(대학별) ---------- */
+    /* ---------- 2) 이 구 안의 대학 본진들 ---------- */
+    if (z.hqs.length > 0) {
+      html += '<div class="hq-section-title">🏰 이 구 안의 대학 본진' + (z.hqs.length > 1 ? ('들 (' + z.hqs.length + '곳)') : '') + '</div>';
+    }
     z.hqs.forEach(function (hid) {
       var hq = G.HQS[hid];
       var h = state.hqs[hid];
@@ -1063,7 +1060,15 @@
     els.zonePanel.classList.add('open');
     els.zonePanel.setAttribute('aria-hidden', 'false');
     els.scrim.classList.add('show');
-    if (window.innerWidth <= 980) els.zonePanel.scrollTop = 0;
+    if (focusHq) {
+      var hqCard = els.zonePanelBody.querySelector('[data-hq-block="' + focusHq + '"]');
+      if (hqCard) {
+        hqCard.classList.add('focused');
+        setTimeout(function () { hqCard.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+      }
+    } else {
+      els.zonePanelBody.scrollTop = 0;
+    }
   }
 
   function closeZonePanel(silent) {
@@ -1738,6 +1743,9 @@
     bindEvents();
     renderAll();
     layoutMap();
+    if (window.UnivAds && typeof window.UnivAds.mount === 'function') {
+      window.UnivAds.mount($('adSlotSidebar'), 'sidebar');
+    }
     // 웹폰트 로드 후 레이아웃 미세 보정 (이름표 폭·줄바꿈 재계산)
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutMap);
     setTimeout(layoutMap, 300);

@@ -34,8 +34,13 @@ window.UnivQuiz = (function () {
 
   function renderDiff(container, opts) {
     var left = opts.roundsLeft();
+    var unlimited = !isFinite(left);
     var lead;
-    if (opts.loggedIn()) {
+    if (unlimited) {
+      lead = opts.loggedIn()
+        ? '지금은 <b>판수 제한 없이 무제한 테스트 중</b> · 난이도를 고르면 바로 시작!'
+        : '지금은 <b>판수 제한 없이 무제한 테스트 중</b> · 로그인하면 점수가 지도에 반영!';
+    } else if (opts.loggedIn()) {
       lead = '오늘 남은 판 <b>' + left + '판</b> · 난이도를 고르면 바로 시작!';
     } else {
       lead = '비로그인 체험 <b>' + left + '/3판</b> 남음 · 로그인하면 점수가 지도에 반영!';
@@ -286,7 +291,9 @@ window.UnivQuiz = (function () {
         '<b>' + points + 'P</b>를 저장하고 공격에 쓰려면 카카오 로그인!';
       msg += '<br><span style="color:var(--cyan)">누적 체험 점수: ' + res.pending + 'P</span>';
       var left = opts.roundsLeft();
-      if (left > 0) {
+      if (!isFinite(left)) {
+        actions += '<button type="button" class="pbtn green" data-qact="again">한 판 더 풀기</button>';
+      } else if (left > 0) {
         actions += '<button type="button" class="pbtn green" data-qact="again">한 판 더 (체험 ' + left + '판 남음)</button>';
       }
       actions += '<button type="button" class="pbtn gold" data-qact="login">카카오 로그인하고 점수 반영</button>';
@@ -304,7 +311,11 @@ window.UnivQuiz = (function () {
       }
       var left2 = opts.roundsLeft();
       actions += '<button type="button" class="pbtn primary" data-qact="attack">지도에서 공격하기</button>';
-      if (left2 > 0) actions += '<button type="button" class="pbtn green" data-qact="again">또 풀기 (' + left2 + '판 남음)</button>';
+      if (!isFinite(left2)) {
+        actions += '<button type="button" class="pbtn green" data-qact="again">한 판 더 풀기</button>';
+      } else if (left2 > 0) {
+        actions += '<button type="button" class="pbtn green" data-qact="again">또 풀기 (' + left2 + '판 남음)</button>';
+      }
       actions += '<button type="button" class="pbtn ghost" data-qact="close">닫기</button>';
     }
 
@@ -316,7 +327,12 @@ window.UnivQuiz = (function () {
       '<div class="quiz-note" style="margin-top:0; color:var(--muted)">' + tips + '</div>' +
       '<p class="result-msg">' + msg + '</p>' +
       '<div class="result-actions">' + actions + '</div>' +
+      '<div class="ad-slot ad-slot-quiz" id="adSlotQuizResult" data-ad-slot="quizResult"></div>' +
       '</div>';
+
+    if (window.UnivAds && typeof window.UnivAds.mount === 'function') {
+      window.UnivAds.mount(document.getElementById('adSlotQuizResult'), 'quizResult');
+    }
 
     container.querySelectorAll('[data-qact]').forEach(function (btn) {
       btn.addEventListener('click', function () {

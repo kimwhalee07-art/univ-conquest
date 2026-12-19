@@ -217,8 +217,7 @@ b{font-weight:700;}
 }
 #seoulMap{position:absolute; inset:0; width:100%; height:100%; display:block;}
 #seoulMap path.zone{
-  stroke:var(--line); stroke-width:1.15; stroke-opacity:.55; stroke-linejoin:miter;
-  stroke-dasharray:3.2 2.4;
+  stroke:none; stroke-width:0; stroke-dasharray:none;
   cursor:pointer;
   transition:fill .45s steps(4), filter .12s;
   shape-rendering:crispEdges;
@@ -490,6 +489,28 @@ b{font-weight:700;}
   box-shadow:2px 2px 0 var(--line);
 }
 .gu-chip.active{background:var(--amber); color:#2B1D00; font-weight:700;}
+.hq-section-title{
+  font-size:12.5px; font-weight:700; color:var(--yellow);
+  padding:4px 2px 0; border-top:2px dashed rgba(43,37,32,.28);
+  margin-top:2px; letter-spacing:.2px;
+}
+.zone-block.hq.focused{outline:3px solid var(--focus); outline-offset:1px;}
+/* 광고 슬롯 (크림 페이퍼 톤 · 레이아웃 방해 없음) */
+.ad-slot{flex:0 0 auto; width:100%; max-width:100%; overflow:hidden;}
+.ad-slot-quiz{margin-top:12px;}
+.ad-slot-box{
+  width:100%; min-height:46px;
+  display:flex; align-items:center; justify-content:center; gap:7px;
+  background:var(--panel2); border:2px dashed rgba(43,37,32,.35);
+  color:var(--dim); font-size:10.5px; letter-spacing:.6px;
+  padding:6px 8px;
+}
+.ad-slot-box.live{border-style:solid; border-color:var(--line); padding:2px; background:var(--panel);}
+.ad-slot-box .ad-tag{
+  font-family:'Press Start 2P',monospace; font-size:8px;
+  padding:2px 4px; background:var(--panel3); border:1px solid rgba(43,37,32,.4); color:var(--muted);
+}
+.ad-slot-box .ad-label{font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .zone-block{
   background:var(--panel); border:3px solid var(--line); box-shadow:3px 3px 0 rgba(43,37,32,.8);
   padding:9px 10px 10px; display:flex; flex-direction:column; gap:8px;

@@ -132,7 +132,7 @@ def check_common(page, prefix, logs):
       fonts: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family + ':' + f.weight),
       galmuri: document.fonts.check('12px Galmuri11')
     })""")
-    ok(prefix + " zones 45 / dots 35 / clusters 8", info["zones"] == 45 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
+    ok(prefix + " zones 25 / dots 35 / clusters 8", info["zones"] == 25 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
     ok(prefix + " no horizontal overflow", info["sw"] == info["cw"], f"{info['sw']}/{info['cw']}")
     ok(prefix + " Galmuri11 loaded", info["galmuri"], info["fonts"][:3])
     ok(prefix + " console errors 0", len(logs) == 0, logs[:3])
@@ -155,7 +155,7 @@ def palette_checks(page, prefix):
             navy.append((k, v["bg"], round(v["lum"], 3)))
     ok(prefix + " all main surfaces are cream/light (no dark navy left)", len(navy) == 0, navy)
     ok(prefix + " body background #F4EFE0", p["bodyLum"] is not None and p["bodyLum"] > 0.82, round(p["bodyLum"] or -1, 3))
-    ok(prefix + " map empty land #FAF5E8", p["emptyZones"] >= 30, p["emptyZones"])
+    ok(prefix + " map empty land #FAF5E8", p["emptyZones"] >= 15, p["emptyZones"])
     # CRT 스캔라인 연하게 (0.01~0.02 수준)
     import re
     m = re.search(r"rgba?\([^)]*?,\s*([0-9.]+)\)", p["crtBg"] or "")
@@ -205,10 +205,10 @@ with sync_playwright() as p:
     # 클러스터 도형이 구역 경계 밖으로 삐져나오지 않는지: 클립 전 bbox가 구역 bbox를 벗어나는 비율 참고 출력
     ok("desktop clusters have data-zone for tap", page.evaluate("[...document.querySelectorAll('#seoulMap .battle-cluster-svg')].every(g => !!g.dataset.zone)"))
 
-    # ---- 4) 바깥 이름표 클릭 → 구역 상세 ----
+    # ---- 4) 바깥 이름표 클릭 → 구 상세 (서대문구 + 연세대 본진 포커스) ----
     page.locator('.uni-badge[data-school="yonsei"]').click()
     page.wait_for_timeout(450)
-    ok("desktop badge click opens zone detail", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and "신촌" in page.inner_text("#zonePanelTitle"), page.inner_text("#zonePanelTitle"))
+    ok("desktop badge click opens district detail", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and "서대문구" in page.inner_text("#zonePanelTitle"), page.inner_text("#zonePanelTitle"))
     shot(page, TAG + "_desktop_badge_zone_panel")
     page.evaluate("document.getElementById('zonePanelClose').click()")
     page.wait_for_timeout(250)
@@ -323,7 +323,7 @@ with sync_playwright() as p:
     # 이름표 탭 → 하단 시트
     page.locator('.uni-badge[data-school="yonsei"]').tap()
     page.wait_for_timeout(500)
-    ok("mobile badge tap opens bottom sheet", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and "신촌" in page.inner_text("#zonePanelTitle"), page.inner_text("#zonePanelTitle"))
+    ok("mobile badge tap opens bottom sheet", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and "서대문구" in page.inner_text("#zonePanelTitle"), page.inner_text("#zonePanelTitle"))
     shot(page, TAG + "_mobile_badge_panel")
     page.evaluate("document.getElementById('zonePanelClose').click()")
     page.wait_for_timeout(300)
