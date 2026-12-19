@@ -1076,13 +1076,13 @@
         '<div><div class="me-name">' + (sc ? sc.name : u.nickname + ' · 학교 미선택') + '</div>' +
         '<div class="me-status">' + (u.verified
           ? ('<span class="ok">🎓 ' + esc(u.verifiedDomain) + ' 인증</span>' + (limited ? ' · 하루 5판' : ' · 무제한') + ' · 🎁 응모권')
-          : ('<span class="warn">미인증</span>' + (limited ? ' · 하루 3판' : ' · 무제한') + ' · 저축 300P · 🎁 X')) + '</div></div></div>' +
+          : ('<span class="warn">미인증</span>' + (limited ? ' · 하루 3판' : ' · 무제한') + ' · 보유 상한 300P · 🎁 X')) + '</div></div></div>' +
         '<div class="me-points"><span class="num">' + u.balance + '</span><span class="unit">P 보유</span>' +
         '<span class="trial">' + (limited ? ('오늘 남은 판 ' + left2 + '/' + G.roundLimit()) : ('무제한 · ' + u.daily.roundsUsed + '판')) + '</span></div>' +
         '<div class="me-bars">' +
-        '<div class="mini-stat"><div class="k">오늘 저축 (상한 ' + cap + 'P)</div><div class="v">' + u.daily.saved + ' / ' + cap + 'P</div></div>' +
+        '<div class="mini-stat"><div class="k">최대 보유 (상한 ' + cap + 'P)</div><div class="v">' + u.balance + ' / ' + cap + 'P</div></div>' +
         '<div class="mini-stat"><div class="k">' + (u.verified ? '🎁 기프티콘 응모권' : '🎓 학교 메일 인증') + '</div>' +
-        '<div class="v">' + (u.verified ? (u.gifticonTickets > 0 ? '1장 보유' : '오늘 사용 완료 ✓') : '→ 저축 400P·🎁') + '</div></div></div>' +
+        '<div class="v">' + (u.verified ? (u.gifticonTickets > 0 ? '1장 보유' : '오늘 사용 완료 ✓') : '→ 보유 상한 400P·🎁') + '</div></div></div>' +
         '<div class="me-actions">' + (u.verified ? '' : '<button type="button" class="pbtn purple small" data-me="info">🎓 학교 메일 인증</button>') +
         '<button type="button" class="pbtn ghost small" data-me="info">내 정보</button>' +
         '<button type="button" class="pbtn ghost small" data-me="rank">🏆 랭킹</button></div>';
@@ -1323,8 +1323,8 @@
     var u = state.user;
     return '<div class="tier-grid">' +
       '<div class="tier-box' + (!u.kakao ? ' now' : '') + '"><span class="t-ico">👤</span><b>비로그인</b> 3판 체험<br>점수 저장 X</div>' +
-      '<div class="tier-box' + (u.kakao && !u.verified ? ' now' : '') + '"><span class="t-ico">💬</span><b>카카오</b> ' + (G.isRoundLimited() ? '하루 3판' : '무제한') + '<br>저축 최대 300P</div>' +
-      '<div class="tier-box' + (u.verified ? ' now' : '') + '"><span class="t-ico">🎓</span><b>학교메일 인증</b> ' + (G.isRoundLimited() ? '하루 5판' : '무제한') + '<br>저축 400P + 🎁응모권</div>' +
+      '<div class="tier-box' + (u.kakao && !u.verified ? ' now' : '') + '"><span class="t-ico">💬</span><b>카카오</b> ' + (G.isRoundLimited() ? '하루 3판' : '무제한') + '<br>보유 상한 300P</div>' +
+      '<div class="tier-box' + (u.verified ? ' now' : '') + '"><span class="t-ico">🎓</span><b>학교메일 인증</b> ' + (G.isRoundLimited() ? '하루 5판' : '무제한') + '<br>보유 상한 400P + 🎁응모권</div>' +
       '</div>';
   }
 
@@ -1345,7 +1345,7 @@
     }
     if (!u.kakao) {
       html += '<div class="auth-hero"><div class="ah-ico">🎓</div><h3>카카오로 3초 로그인</h3>' +
-        '<p>점수를 저축하고, 내 학교 이름으로 지도에 공격·방어하세요!</p></div>' +
+        '<p>점수를 모아, 내 학교 이름으로 지도에 공격·방어하세요!</p></div>' +
         '<button type="button" class="kakao-btn" id="kakaoTestBtn">💬 카카오로 시작하기 <span style="font-size:11px;font-weight:400">(테스트 원클릭)</span></button>' +
         '<div class="auth-note">MVP 테스트 모드예요. 실제 오픈 시에는 카카오 OAuth(카카오 REST API 키)로 연결됩니다.</div>' +
         tierHtml();
@@ -1369,7 +1369,7 @@
           : '메일 인증 전에도 학교를 고르면 그 학교 이름으로 참전합니다.') + '</div></div>';
 
       if (!u.verified) {
-        html += '<div class="auth-section"><h4>🎓 학교 메일 인증 — 저축 400P · 기프티콘 응모권</h4>' +
+        html += '<div class="auth-section"><h4>🎓 학교 메일 인증 — 보유 상한 400P · 기프티콘 응모권</h4>' +
           '<div class="field-row">' +
           '<input class="pixel-input" id="schoolEmail" type="email" placeholder="학번@yonsei.ac.kr" autocomplete="off" spellcheck="false">' +
           '<button class="pbtn gold" id="sendCodeBtn" type="button">인증코드 받기</button></div>' +
@@ -1406,7 +1406,7 @@
             var r = G.loginKakao(res.user);
             renderAll();
             ui.authNotice = r.applied > 0
-              ? '🎉 로그인 완료! 체험 점수 <b>' + r.applied + 'P</b>가 보유 포인트에 일괄 반영됐어요.' + (r.overflow > 0 ? ' (일일 저축 상한 초과 ' + r.overflow + 'P는 제외)' : '')
+              ? '🎉 로그인 완료! 체험 점수 <b>' + r.applied + 'P</b>가 보유 포인트에 일괄 반영됐어요.' + (r.overflow > 0 ? ' (보유 상한 초과 ' + r.overflow + 'P는 제외)' : '')
               : '🎉 카카오 로그인 완료! 이제 점수가 지도에 반영됩니다. 내 학교를 선택하고 학교 메일을 인증해 보세요.';
             if (r.applied > 0) toast('💬 카카오 로그인 완료 · 체험 점수 ' + r.applied + 'P 반영!', 'ok');
             renderAuthBody();
@@ -1495,10 +1495,10 @@
             return;
           }
           var schoolTxt = r.match.schoolId ? G.SCHOOLS[r.match.schoolId].name + ' ' : '';
-          toast('🎓 ' + schoolTxt + '학교 메일 인증 완료! 저축 400P · 🎁 응모권 1장 획득!', 'ok');
-          G.addFeed(G.badgeHtml(state.user.mySchool) + '🎓 <b>' + schoolTxt + '학교 메일 인증 완료</b> — 저축 400P · 기프티콘 응모권 1장!', 'qz');
+          toast('🎓 ' + schoolTxt + '학교 메일 인증 완료! 보유 상한 400P · 🎁 응모권 1장 획득!', 'ok');
+          G.addFeed(G.badgeHtml(state.user.mySchool) + '🎓 <b>' + schoolTxt + '학교 메일 인증 완료</b> — 보유 상한 400P · 기프티콘 응모권 1장!', 'qz');
           renderAll();
-          ui.authNotice = '🎓 학교 메일 인증 완료! 이제 저축 최대 <b>400P</b>, <b>기프티콘 응모권</b>이 열렸어요.';
+          ui.authNotice = '🎓 학교 메일 인증 완료! 이제 보유 상한 <b>400P</b>, <b>기프티콘 응모권</b>이 열렸어요.';
           renderAuthBody();
         });
         otpInput.focus();

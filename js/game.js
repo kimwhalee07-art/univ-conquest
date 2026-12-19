@@ -24,8 +24,8 @@ window.UnivGame = (function () {
     TRIAL_ROUNDS: 3,                         // 비로그인 체험 3판 (제한 활성 시)
     DAILY_ROUNDS_UNVERIFIED: 3,              // 카카오 미인증 하루 3판 (제한 활성 시)
     DAILY_ROUNDS_VERIFIED: 5,                // 학교메일 인증 하루 5판 (제한 활성 시)
-    DAILY_CAP_UNVERIFIED: 300,               // 미인증 저축 최대 300P
-    DAILY_CAP_VERIFIED: 400                  // 인증 저축 최대 400P
+    DAILY_CAP_UNVERIFIED: 300,               // 미인증 동시 보유(지갑) 상한 300P
+    DAILY_CAP_VERIFIED: 400                  // 인증 동시 보유(지갑) 상한 400P
   };
 
   var MAP = window.MAP_DATA;
@@ -339,6 +339,8 @@ window.UnivGame = (function () {
   /* ---------------- 사용자/인증 ---------------- */
   function isRoundLimited() { return !!RULES.ROUND_LIMIT_ENABLED; }
   function roundLimit() { return state.user.verified ? RULES.DAILY_ROUNDS_VERIFIED : RULES.DAILY_ROUNDS_UNVERIFIED; }
+  // 보유(지갑) 상한: 하루 누적 한도가 아니라 '지금 가진 포인트(balance)'의 상한.
+  // 써서 잔액이 상한 아래로 내려가면 그만큼 다시 받을 수 있다.
   function dailyCap() { return state.user.verified ? RULES.DAILY_CAP_VERIFIED : RULES.DAILY_CAP_UNVERIFIED; }
   function roundsLeft() {
     ensureDaily();
@@ -371,12 +373,12 @@ window.UnivGame = (function () {
       return { applied: 0, pending: u.pendingPoints, overflow: 0, capped: false };
     }
     var cap = dailyCap();
-    var remaining = Math.max(0, cap - u.daily.saved);
-    var applied = Math.min(points, remaining);
+    var room = Math.max(0, cap - u.balance);   // 보유 상한 기준: 잔액이 상한 미만이면 쓴 만큼 다시 채울 수 있다
+    var applied = Math.min(points, room);
     u.balance += applied;
-    u.daily.saved += applied;
+    u.daily.saved += applied;                  // 통계용 누적(상한 판정에는 사용하지 않음)
     persist();
-    return { applied: applied, pending: 0, overflow: points - applied, capped: true, cap: cap, saved: u.daily.saved };
+    return { applied: applied, pending: 0, overflow: points - applied, capped: true, cap: cap, balance: u.balance, saved: u.daily.saved };
   }
 
   function loginKakao(profile) {
@@ -387,15 +389,15 @@ window.UnivGame = (function () {
     var applied = 0, overflow = 0;
     if (u.pendingPoints > 0) {
       var cap = dailyCap();
-      var remaining = Math.max(0, cap - u.daily.saved);
-      applied = Math.min(u.pendingPoints, remaining);
+      var room = Math.max(0, cap - u.balance);  // 보유 상한 기준
+      applied = Math.min(u.pendingPoints, room);
       overflow = u.pendingPoints - applied;
       u.balance += applied;
       u.daily.saved += applied;
       u.pendingPoints = 0;
     }
     persist();
-    return { ok: true, applied: applied, overflow: overflow };
+    return { ok: true, applied: applied, overflow: overflow, cap: dailyCap(), balance: u.balance };
   }
 
   function setSchool(sid) {

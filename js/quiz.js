@@ -300,14 +300,14 @@ window.UnivQuiz = (function () {
       actions += '<button type="button" class="pbtn ghost" data-qact="close">닫기</button>';
     } else {
       if (res.applied > 0) {
-        msg = '<b>+' + res.applied + 'P</b>가 보유 포인트에 저장됐어요! (오늘 저축 ' + res.saved + '/' + res.cap + 'P)';
+        msg = '<b>+' + res.applied + 'P</b>가 보유 포인트에 반영됐어요! (보유 ' + res.balance + '/' + res.cap + 'P)';
       } else if (res.overflow > 0) {
-        msg = '오늘 저축 상한(' + res.cap + 'P)을 다 채웠어요.<br>내일 다시 문제를 풀면 더 저축할 수 있어요!';
+        msg = '보유 상한(' + res.cap + 'P)에 가득 찼어요.<br>포인트를 써서 보유량을 줄이면 다음 판부터 다시 채울 수 있어요!';
       } else {
-        msg = '오늘 저축 상한(' + res.cap + 'P)에 도달했어요.';
+        msg = '보유 상한(' + res.cap + 'P)에 도달했어요.';
       }
       if (res.overflow > 0 && res.applied > 0) {
-        msg += '<br><span style="color:var(--orange)">상한 초과 ' + res.overflow + 'P는 반영되지 않았어요.</span>';
+        msg += '<br><span style="color:var(--orange)">보유 상한 초과 ' + res.overflow + 'P는 반영되지 않았어요.</span>';
       }
       var left2 = opts.roundsLeft();
       actions += '<button type="button" class="pbtn primary" data-qact="attack">지도에서 공격하기</button>';

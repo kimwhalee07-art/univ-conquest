@@ -44,13 +44,19 @@ async () => {
   ok('roundsLeft unlimited after login', G.roundsLeft() === Infinity, String(G.roundsLeft()));
   ok('cap unverified=300', G.dailyCap() === 300, G.dailyCap());
 
-  // 3) 미인증 카카오: 저축 300P 상한 + 무제한 모드 4판 이상 가능 + 토글 ON 시 3판 제한
+  // 3) 미인증 카카오: 보유(지갑) 상한 300P + 무제한 모드 4판 이상 가능 + 토글 ON 시 3판 제한
   ok('unverified round1', G.startRound().ok);
   let c1 = G.completeRound(220);
-  ok('save 220 → capped 210 (90+210=300)', c1.applied === 210 && c1.overflow === 10 && G.getState().user.balance === 300, c1);
+  ok('balance cap 300 → applies 210 (90+210=300), overflow 10', c1.applied === 210 && c1.overflow === 10 && G.getState().user.balance === 300, c1);
   ok('unverified round2', G.startRound().ok);
   let c2 = G.completeRound(90);
-  ok('cap 300 applies 0 overflow 90', c2.applied === 0 && c2.overflow === 90, c2);
+  ok('balance 300 full → applies 0 overflow 90', c2.applied === 0 && c2.overflow === 90, c2);
+  // 보유(지갑) 상한 방식: 포인트를 써서 잔액이 줄면 그만큼 다시 받을 수 있다
+  G.getState().user.balance = 150; G.persist();
+  let c2b = G.completeRound(90);
+  ok('wallet cap refills after spend (150+90=240)', c2b.applied === 90 && c2b.overflow === 0 && G.getState().user.balance === 240, c2b);
+  let c2c = G.completeRound(100);
+  ok('wallet cap clamps to 300 (240+100→300, overflow 40)', c2c.applied === 60 && c2c.overflow === 40 && G.getState().user.balance === 300, c2c);
   ok('unverified round3', G.startRound().ok); G.completeRound(30);
   ok('unverified round4 allowed when unlimited', G.startRound().ok);
   G.RULES.ROUND_LIMIT_ENABLED = true;
@@ -78,6 +84,12 @@ async () => {
   ok('verify ok', good.ok === true, good.match);
   s = G.getState();
   ok('verified boosts (cap 400)', s.user.verified && G.roundLimit() === 5 && G.dailyCap() === 400 && s.user.mySchool === 'yonsei', [G.roundLimit(), G.dailyCap(), s.user.mySchool]);
+  s.user.balance = 300; G.persist();
+  let vc1 = G.completeRound(150);
+  ok('verified wallet cap 400 (300+150→400, overflow 50)', vc1.applied === 100 && vc1.overflow === 50 && G.getState().user.balance === 400, vc1);
+  s = G.getState(); s.user.balance = 250; G.persist();
+  let vc2 = G.completeRound(100);
+  ok('verified wallet cap refills after spend (250+100=350)', vc2.applied === 100 && G.getState().user.balance === 350, vc2);
   ok('gifticon ticket granted', s.user.gifticonTickets === 1, s.user.gifticonTickets);
   let gift = G.enterGifticon();
   ok('gifticon enter', gift.ok && G.getState().user.gifticonTickets === 0);
@@ -122,7 +134,7 @@ async () => {
   ok('land target 1.5x floor10 progression 100->200->300->450->670->1000',
      JSON.stringify(seqTargets) === JSON.stringify([100, 200, 300, 450, 670, 1000]), seqTargets);
 
-  // 6c) 저축 포인트 일부/전액/부족 차감 & localStorage 즉시 반영 검증
+  // 6c) 보유 포인트 일부/전액/부족 차감 & localStorage 즉시 반영 검증
   s = G.getState();
   s.zones['gangdong'].owner = null; s.zones['gangdong'].gauges = {}; s.zones['gangdong'].shieldUntil = null; s.zones['gangdong'].target = 100;
   s.user.mySchool = 'yonsei'; s.user.balance = 100;
