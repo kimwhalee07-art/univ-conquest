@@ -301,8 +301,8 @@ b{font-weight:700;}
 .uni-badge:active{transform:translate(1px,1px);}
 .uni-badge:focus-visible{outline:2px solid var(--focus); outline-offset:2px;}
 .uni-badge.selected{background:#FFE9A8; outline:2px solid var(--focus); outline-offset:1px;}
-.uni-badge.stolen{border-style:dashed;}
-.uni-badge.stolen::after{content:'!'; position:absolute; top:-6px; right:-6px; width:15px; height:15px; display:flex; align-items:center; justify-content:center; background:var(--red); color:#FFFDF7; font-size:10px; line-height:1; border:2px solid var(--line); font-family:'Galmuri11',sans-serif;}
+.uni-badge.stolen{border-color:var(--red); border-style:dashed;}
+.uni-badge.stolen .ub-name{color:#8F1F14;}
 
 /* 확대 컨트롤 */
 .zoom-controls{
