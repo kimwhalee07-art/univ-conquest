@@ -84,10 +84,18 @@ window.UnivGame = (function () {
     return Math.floor(diff / 86400000) + '일 전';
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function isLightHex(hex) {
+    if (!hex || hex.charAt(0) !== '#') return false;
+    var h = hex.slice(1);
+    if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+    var r = parseInt(h.slice(0, 2), 16) / 255, g = parseInt(h.slice(2, 4), 16) / 255, b = parseInt(h.slice(4, 6), 16) / 255;
+    function lin(c) { return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.26;
+  }
   function badgeHtml(sid) {
     var s = SCHOOLS[sid];
     if (!s) return '';
-    return '<span class="fbadge" style="background:' + s.color + '">' + s.short + '</span>';
+    return '<span class="fbadge' + (isLightHex(s.color) ? ' lite' : '') + '" style="background:' + s.color + '">' + s.short + '</span>';
   }
 
   /* ---------------- 초기 시드 ---------------- */

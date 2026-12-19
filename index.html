@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>대학점령 — 서울 대학 대항전 픽셀 땅따먹기</title>
 <meta name="description" content="서울 25개 자치구 위에서 35개 대학이 맞붙는 실시간 픽셀 RPG 땅따먹기. 10초 3문제로 점수를 딴 뒤 지도에 공격·방어 포인트를 넣어 대학 본진을 점령하자!" />
-<meta name="theme-color" content="#0b0f1e" />
+<meta name="theme-color" content="#F4EFE0" />
 <meta property="og:title" content="👾 대학점령 — 서울 대학 대항전" />
 <meta property="og:description" content="연세 vs 고려 vs 서울대. 10초 3문제로 점수를 따서 서울 지도를 우리 학교 색으로 칠하자!" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,7 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
 <link href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css" rel="stylesheet" />
 <link rel="stylesheet" href="./css/style.css" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0f1e'/%3E%3Crect x='2' y='4' width='12' height='8' fill='%237c5cff'/%3E%3Crect x='4' y='6' width='2' height='2' fill='%23fff'/%3E%3Crect x='10' y='6' width='2' height='2' fill='%23fff'/%3E%3Crect x='5' y='10' width='6' height='2' fill='%23ffd23f'/%3E%3C/svg%3E" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F4EFE0'/%3E%3Crect x='2' y='4' width='12' height='8' fill='%239A5D00'/%3E%3Crect x='4' y='6' width='2' height='2' fill='%23FFFDF7'/%3E%3Crect x='10' y='6' width='2' height='2' fill='%23FFFDF7'/%3E%3Crect x='5' y='10' width='6' height='2' fill='%23F2C14E'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div class="crt" aria-hidden="true"></div>
@@ -66,12 +66,29 @@
     </div>
     <div class="map-box" id="mapBox">
       <div class="map-frame" id="mapFrame">
-        <svg id="seoulMap" viewBox="0 0 1000 836" preserveAspectRatio="none" aria-label="서울 25개 자치구 지도"></svg>
-        <div class="map-overlay" id="mapOverlay"></div>
-        <div class="map-fx" id="mapFx"></div>
+        <div class="map-zoom" id="mapZoom">
+          <div class="map-canvas" id="mapCanvas">
+            <div class="map-inner" id="mapInner">
+              <svg id="seoulMap" viewBox="0 0 1000 836" preserveAspectRatio="none" aria-label="서울 25개 자치구 지도"></svg>
+              <div class="map-overlay" id="mapOverlay"></div>
+              <div class="map-fx" id="mapFx"></div>
+            </div>
+            <svg class="leader-svg" id="leaderSvg" aria-hidden="true" preserveAspectRatio="none"></svg>
+            <div class="badge-band band-n" id="bandN" aria-label="지도 북쪽 대학 이름표"></div>
+            <div class="badge-band band-w" id="bandW" aria-label="지도 서쪽 대학 이름표"></div>
+            <div class="badge-band band-e" id="bandE" aria-label="지도 동쪽 대학 이름표"></div>
+            <div class="badge-band band-s" id="bandS" aria-label="지도 남쪽 대학 이름표"></div>
+          </div>
+        </div>
+        <div class="zoom-controls" id="zoomControls" role="group" aria-label="지도 확대·축소·초기화">
+          <button type="button" class="zbtn" id="zoomIn" aria-label="확대" title="확대">+</button>
+          <button type="button" class="zbtn" id="zoomOut" aria-label="축소" title="축소">−</button>
+          <button type="button" class="zbtn" id="zoomReset" aria-label="확대 초기화" title="처음 크기로 (초기화)">⟲</button>
+          <span class="zoom-level" id="zoomLevel" aria-live="polite">100%</span>
+        </div>
       </div>
     </div>
-    <div class="map-hint">구역을 누르면 전선 상황·게이지 막대그래프가 열립니다</div>
+    <div class="map-hint">지도를 끌어서 이동 · 두 손가락(마우스 휠)로 확대 · 구역을 누르면 전선 상황이 열립니다</div>
   </section>
 
   <aside class="sidebar">

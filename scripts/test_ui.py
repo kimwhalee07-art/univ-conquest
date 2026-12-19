@@ -142,7 +142,7 @@ with sync_playwright() as p:
     # 교전 클러스터(⚔️) 실제 탭
     page.evaluate("document.getElementById('zonePanelClose').click()")
     page.wait_for_timeout(300)
-    cluster = page.locator('.battle-cluster[data-zone="gwanak"]')
+    cluster = page.locator('.battle-cluster-svg[data-zone="gwanak"] .cluster-badge-rect')
     cb = cluster.bounding_box()
     page.touchscreen.tap(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2)
     page.wait_for_timeout(500)
