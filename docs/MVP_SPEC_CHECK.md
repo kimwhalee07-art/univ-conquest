@@ -142,7 +142,7 @@
 
 # 3차 피드백 반영 — 서울 25개 자치구 굵은 경계선 · 자치구 대표 이름표
 
-- **반영일**: 2026-12-19 (Asia/Seoul) · 커밋 (이 작업 커밋) → main → Vercel 자동 배포
+- **반영일**: 2026-12-19 (Asia/Seoul) · 커밋 `ffa040e` → main → Vercel 자동 배포
 - **라이브**: https://univ-conquest.vercel.app (HTTP 200)
 - **검수 스크립트**: `scripts/qa_gu_borders.py` (신규) — 라이브 URL 대상
 
