@@ -32,6 +32,9 @@ def check_common(page, prefix, logs):
       unis: window.MAP_DATA.universities.length,
       hqPins: document.querySelectorAll('#seoulMap .hq-dot').length,
       clusters: document.querySelectorAll('#seoulMap .battle-cluster-svg').length,
+      leaders: document.querySelectorAll('.leader-line, .leader-svg').length,
+      zoneLabels: document.querySelectorAll('#seoulMap text.zone-label').length,
+      guLabels: document.querySelectorAll('#seoulMap text.gu-label').length,
       contested: window.UnivGame.ZONES.filter(z => window.UnivGame.isContestedZone(z.id)).length,
       sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
       galmuri: document.fonts.check('12px Galmuri11'),
@@ -43,7 +46,8 @@ def check_common(page, prefix, logs):
     ok(prefix + " SVG zones = 45", info["zones"] == 45, info["zones"])
     ok(prefix + " universities = 35", info["unis"] == 35 and info["hqCount"] == 35, info["unis"])
     ok(prefix + " seeded contested zones = 8", info["contested"] == 8, info["contested"])
-    ok(prefix + " pins + clusters = 35", info["hqPins"] + info["clusters"] == 35, f"{info['hqPins']}+{info['clusters']}")
+    ok(prefix + " all 35 HQ pins always visible + 8 clusters", info["hqPins"] == 35 and info["clusters"] == 8, f"dots={info['hqPins']}, clusters={info['clusters']}")
+    ok(prefix + " leader lines = 0 / zone-labels = 0 / gu-labels = 25", info["leaders"] == 0 and info["zoneLabels"] == 0 and info["guLabels"] == 25, f"L={info['leaders']} Z={info['zoneLabels']} G={info['guLabels']}")
     ok(prefix + " no horizontal overflow", info["sw"] == info["cw"], f"{info['sw']}/{info['cw']}")
     ok(prefix + " Galmuri11 pixel font loaded", info["galmuri"], info["fontsLoaded"][:5])
     ok(prefix + " Press Start 2P loaded", info["press"], info["fontsLoaded"][:5])
@@ -51,7 +55,10 @@ def check_common(page, prefix, logs):
     return info
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    try:
+        b = p.chromium.launch()
+    except Exception:
+        b = p.chromium.launch(channel="chrome")
 
     # ---------------- DESKTOP 1440×900 ----------------
     ctx = b.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1)

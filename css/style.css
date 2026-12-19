@@ -235,36 +235,36 @@ b{font-weight:700;}
 #seoulMap path.zone-outline.shielded{stroke:#1E6F8C; stroke-width:3; stroke-dasharray:7 4;}
 #seoulMap path.zone-outline.flash{animation:zoneFlash .9s steps(3) 2;}
 @keyframes zoneFlash{0%,100%{stroke:var(--line); stroke-width:3} 50%{stroke:var(--focus); stroke-width:6}}
-#seoulMap text.zone-label{
-  font-family:'Galmuri11',sans-serif; font-weight:700;
-  fill:var(--ink); stroke:#FFFDF7; stroke-width:3px; paint-order:stroke;
-  stroke-linejoin:round;
-  pointer-events:none; text-anchor:middle; dominant-baseline:central;
-  letter-spacing:-.3px;
-  user-select:none;
-}
-/* 서울 25개 자치구 대표 라벨 — 더 큰 글씨 + 두꺼운 크림 헤일로 */
+/* 서울 25개 자치구 대표 라벨 — 크고 선명한 픽셀 폰트 + 두꺼운 크림 헤일로 (클릭 가능) */
 #seoulMap text.gu-label{
   font-family:'Galmuri11',sans-serif; font-weight:700;
-  fill:#1E1A16; stroke:#FFFDF7; stroke-width:4.6px; paint-order:stroke;
+  fill:#1E1A16; stroke:#FFFDF7; stroke-width:5.5px; paint-order:stroke;
   stroke-linejoin:round;
-  pointer-events:none; text-anchor:middle; dominant-baseline:central;
-  letter-spacing:.2px;
+  pointer-events:auto; cursor:pointer;
+  text-anchor:middle; dominant-baseline:central;
+  letter-spacing:.3px;
   user-select:none;
+  transition:fill .1s;
 }
-#seoulMap text.zone-label.hidden{display:none;}
+#seoulMap text.gu-label:hover{fill:var(--focus);}
 #seoulMap .shield-hatch{pointer-events:none;}
 
-/* 본진 픽셀 도트 핀 (SVG) */
+/* 본진 픽셀 도트 핀 (SVG · 최상단 레이어 · 클리핑 없음) */
 #seoulMap .hq-dot{cursor:pointer;}
 #seoulMap .hq-dot .dot-hit{fill:transparent; stroke:none;}
-#seoulMap .hq-dot .dot-bg{fill:#FFFDF7; stroke:var(--line); stroke-width:1.8;}
+#seoulMap .hq-dot .dot-halo{fill:#FFFDF7; fill-opacity:.92; stroke:none;}
+#seoulMap .hq-dot .dot-bg{fill:#FFFDF7; stroke:var(--line); stroke-width:2;}
+#seoulMap .hq-dot .dot-crown{fill:#FFFDF7; stroke:var(--line); stroke-width:1.4;}
 #seoulMap .hq-dot .dot-fill{stroke:var(--line); stroke-width:1;}
-#seoulMap .hq-dot .dot-shine{fill:rgba(255,255,255,.7);}
-#seoulMap .hq-dot:hover .dot-bg{fill:#FFF3CF;}
-#seoulMap .hq-dot.selected .dot-bg{stroke:var(--focus); stroke-width:2.6; fill:#FFE9A8;}
-#seoulMap .hq-dot.stolen .dot-bg{fill:#FFE9A8; stroke-dasharray:2.4 1.6;}
-#seoulMap .hq-dot.stolen .dot-flag{fill:#C0392B; stroke:var(--line); stroke-width:.8;}
+#seoulMap .hq-dot .dot-shine{fill:rgba(255,255,255,.75);}
+#seoulMap .hq-dot:hover .dot-bg,
+#seoulMap .hq-dot.hl .dot-bg{fill:#FFE9A8; stroke:var(--focus); stroke-width:2.6;}
+#seoulMap .hq-dot.hl .dot-crown{fill:#FFE9A8; stroke:var(--focus);}
+#seoulMap .hq-dot.selected .dot-bg{stroke:var(--focus); stroke-width:2.8; fill:#FFE9A8;}
+#seoulMap .hq-dot.selected .dot-crown{fill:#FFE9A8; stroke:var(--focus);}
+#seoulMap .hq-dot.contested .dot-bg{stroke:#2B2520; stroke-width:2.2;}
+#seoulMap .hq-dot.stolen .dot-bg{fill:#FFE9A8; stroke:#C0392B; stroke-dasharray:2.4 1.6;}
+#seoulMap .hq-dot.stolen .dot-flag{fill:#C0392B; stroke:var(--line); stroke-width:.9;}
 
 /* 교전 클러스터 (SVG · 구역 clipPath 안에만 그려짐) */
 #seoulMap .battle-cluster-svg{cursor:pointer;}
@@ -284,13 +284,6 @@ b{font-weight:700;}
 #seoulMap .battle-cluster-svg.selected .cluster-badge-rect{stroke:var(--focus);}
 #seoulMap .battle-cluster-svg .mg-track{stroke:var(--line);}
 #seoulMap .battle-cluster-svg .mg-fill{pointer-events:none;}
-
-/* NC 리더선 (바깥 대학 이름표 → 지도 본진 도트) */
-.leader-svg{position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; overflow:visible; --inv:1;}
-.leader-line{fill:none; stroke:var(--line); stroke-opacity:.42; stroke-width:calc(1.15px * var(--inv));}
-.leader-halo{fill:none; stroke:#FFFDF7; stroke-opacity:.55; stroke-width:calc(3px * var(--inv));}
-.leader-line.hl{stroke:var(--focus); stroke-opacity:.95; stroke-width:calc(2px * var(--inv));}
-.leader-halo.hl{stroke-opacity:.9;}
 
 /* 바깥 대학 이름표 밴드 */
 .badge-band{position:absolute; z-index:3; display:flex; gap:5px; align-content:center; justify-content:center;}

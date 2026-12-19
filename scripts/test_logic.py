@@ -152,22 +152,22 @@ async () => {
   let t = G.seasonTick();
   ok('season reset', t === true && G.getState().season.id === 2 && Object.values(G.getState().zones).every(z => z.owner === null) && G.getState().hqs['hq-sungshin'].owner === 'sungshin');
 
-  // 11) 문제 은행: 라운드 3문제 / 풀 규모
+  // 11) 문제 은행: 고난도 4지선다 · 라운드 3문제 / 풀 규모
   const pools = window.QuizBank.pools;
-  ok('pools spelling>=30 trivia>=30', pools.spelling >= 30 && pools.trivia >= 30, pools);
+  ok('pools spelling>=45 trivia>=45 logic>=20', pools.spelling >= 45 && pools.trivia >= 45 && pools.logic >= 20, pools);
   let allQ = { ok: true, kinds: new Set(), types: new Set() };
-  for (let i = 0; i < 40; i++) {
-    const r = window.QuizBank.makeRound('mid');
-    if (r.questions.length !== 3) allQ.ok = false;
-    r.questions.forEach(q => {
-      allQ.kinds.add(q.genre); allQ.types.add(q.type);
-      if (q.type === 'grid') { if (!q.cells || q.cells.length !== 9 || q.answer < 0 || q.answer > 8) allQ.ok = false; }
-      else if (q.type === 'stroop') { if (q.options.length !== 4) allQ.ok = false; }
-      else { if (!q.options || q.options[q.answer] === undefined) allQ.ok = false; }
-      if (q.genre === 'arith' && !(Number.isFinite(parseInt(String(q.options[q.answer]).replace(/,/g,''))))) allQ.ok = false;
-    });
+  for (const d of ['easy', 'mid', 'hard']) {
+    for (let i = 0; i < 20; i++) {
+      const r = window.QuizBank.makeRound(d);
+      if (r.questions.length !== 3) allQ.ok = false;
+      r.questions.forEach(q => {
+        allQ.kinds.add(q.genre); allQ.types.add(q.type);
+        if (!q.options || q.options.length !== 4 || new Set(q.options).size !== 4 || q.options[q.answer] === undefined) allQ.ok = false;
+        if (q.genre === 'arith' && !(Number.isFinite(parseInt(String(q.options[q.answer]).replace(/[,원]/g,''))))) allQ.ok = false;
+      });
+    }
   }
-  ok('quiz rounds valid x40', allQ.ok, { kinds: [...allQ.kinds], types: [...allQ.types] });
+  ok('quiz rounds valid x60 (easy/mid/hard 4-choice)', allQ.ok, { kinds: [...allQ.kinds], types: [...allQ.types] });
 
   // 12) 데모 초기화
   G.resetDemo();
@@ -177,7 +177,10 @@ async () => {
 """
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    try:
+        b = p.chromium.launch()
+    except Exception:
+        b = p.chromium.launch(channel="chrome")
     ctx = b.new_context(viewport={"width": 1440, "height": 900})
     page = ctx.new_page()
     logs = []

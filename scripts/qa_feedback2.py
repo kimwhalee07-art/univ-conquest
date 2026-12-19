@@ -95,12 +95,11 @@ BADGE_JS = """() => {
   }
   const insideInner = rects.filter(r => r.vis && r.x < inner.right - 1 && r.x + r.w > inner.left + 1 && r.y < inner.bottom - 1 && r.y + r.h > inner.top + 1).map(r => r.text);
   const inFrame = rects.filter(r => r.vis).every(r => r.x >= frame.left - 1 && r.y >= frame.top - 1 && r.x + r.w <= frame.right + 1 && r.y + r.h <= frame.bottom + 1);
-  const lines = [...document.querySelectorAll('.leader-line')].map(l => ({ x1: +l.getAttribute('x1'), y1: +l.getAttribute('y1'), x2: +l.getAttribute('x2'), y2: +l.getAttribute('y2') }));
-  const linesOk = lines.length === 35 && lines.every(l => isFinite(l.x1) && isFinite(l.y1) && isFinite(l.x2) && isFinite(l.y2) && Math.hypot(l.x2 - l.x1, l.y2 - l.y1) > 5);
+  const lines = document.querySelectorAll('.leader-line, .leader-halo, .leader-svg').length;
   const minFs = Math.min(...rects.filter(r => r.vis).map(r => r.fs));
   const minH = Math.min(...rects.filter(r => r.vis).map(r => r.h));
   const sample = rects[0];
-  return { n: rects.length, vis: rects.filter(r => r.vis).length, overlap, overlapPairs, insideInner, inFrame, lines: lines.length, linesOk, minFs, minH, sample,
+  return { n: rects.length, vis: rects.filter(r => r.vis).length, overlap, overlapPairs, insideInner, inFrame, lines, minFs, minH, sample,
            frame: [frame.width, frame.height], inner: [inner.width, inner.height] };
 }"""
 
@@ -128,11 +127,12 @@ def check_common(page, prefix, logs):
       zones: document.querySelectorAll('#seoulMap path.zone').length,
       dots: document.querySelectorAll('#seoulMap .hq-dot').length,
       clusters: document.querySelectorAll('#seoulMap .battle-cluster-svg').length,
-      labelsVisible: document.querySelectorAll('#seoulMap text.zone-label:not(.hidden)').length,
+      zoneLabels: document.querySelectorAll('#seoulMap text.zone-label').length,
+      guLabels: document.querySelectorAll('#seoulMap text.gu-label').length,
       fonts: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family + ':' + f.weight),
       galmuri: document.fonts.check('12px Galmuri11')
     })""")
-    ok(prefix + " zones 45 / dots+clusters = 35", info["zones"] == 45 and info["dots"] + info["clusters"] == 35, f"{info['zones']}/{info['dots']}+{info['clusters']}")
+    ok(prefix + " zones 45 / dots 35 / clusters 8", info["zones"] == 45 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
     ok(prefix + " no horizontal overflow", info["sw"] == info["cw"], f"{info['sw']}/{info['cw']}")
     ok(prefix + " Galmuri11 loaded", info["galmuri"], info["fonts"][:3])
     ok(prefix + " console errors 0", len(logs) == 0, logs[:3])
@@ -174,12 +174,15 @@ def badge_checks(page, prefix):
     ok(prefix + " badges do not overlap each other", b["overlap"] == 0, b["overlapPairs"][:4])
     ok(prefix + " badges inside the map frame", b["inFrame"], b["frame"])
     ok(prefix + " badge font >= 14px & height >= 30px", b["minFs"] >= 14 and b["minH"] >= 30, f"fs={b['minFs']} h={b['minH']}")
-    ok(prefix + " 35 leader lines connect badges->dots", b["lines"] == 35 and b["linesOk"], b["lines"])
+    ok(prefix + " leader lines completely removed (= 0)", b["lines"] == 0, b["lines"])
     return b
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    try:
+        b = p.chromium.launch()
+    except Exception:
+        b = p.chromium.launch(channel="chrome")
 
     # ================= DESKTOP 1440×900 =================
     ctx = b.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
@@ -192,7 +195,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     shot(page, TAG + "_desktop_main")
     info = check_common(page, "desktop", logs)
-    ok("desktop zones labels visible >= 25", info["labelsVisible"] >= 25, info["labelsVisible"])
+    ok("desktop small zone-labels = 0 / 25 gu-labels visible", info["zoneLabels"] == 0 and info["guLabels"] == 25, f"z={info['zoneLabels']} g={info['guLabels']}")
     palette_checks(page, "desktop")
     badge_checks(page, "desktop")
 

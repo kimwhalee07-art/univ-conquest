@@ -68,8 +68,13 @@ INFO_JS = r"""() => {
     zoneStroke: zcs ? { w: parseFloat(zcs.strokeWidth), dash: zcs.strokeDasharray, color: zcs.stroke } : null,
     dots: document.querySelectorAll('#seoulMap .hq-dot').length,
     clusters: document.querySelectorAll('#seoulMap .battle-cluster-svg').length,
-    zlabelsVisible: document.querySelectorAll('#seoulMap text.zone-label:not(.hidden)').length,
-    guBordersAfterZones: (() => { const ch = [...document.getElementById('seoulMap').children].map(e => e.getAttribute('class') || e.tagName); return ch.indexOf('gu-border-layer') > ch.indexOf('zone-label-layer') ? false : ch.indexOf('gu-border-layer'); })(),
+    leaders: document.querySelectorAll('.leader-line, .leader-halo, .leader-svg').length,
+    zlabels: document.querySelectorAll('#seoulMap text.zone-label').length,
+    layerOrderOk: (() => {
+      const ch = [...document.getElementById('seoulMap').children].map(e => e.getAttribute('class') || e.tagName);
+      const iGu = ch.indexOf('gu-border-layer'), iGl = ch.indexOf('gu-label-layer'), iCl = ch.indexOf('cluster-layer'), iDot = ch.indexOf('hq-dot-layer');
+      return iGu >= 0 && iGu < iGl && iGl < iCl && iCl < iDot && iDot === ch.length - 1;
+    })(),
     labels: lbl,
     insideAll, notInside,
     sw, cw,
@@ -81,15 +86,18 @@ OVERLAP_JS = r"""() => {
   const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
   const ov = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
   const gl = [...document.querySelectorAll('#seoulMap text.gu-label')].map(e => ({ gu: e.textContent, r: R(e) }));
-  const zl = [...document.querySelectorAll('#seoulMap text.zone-label:not(.hidden)')].map(e => ({ t: e.textContent, r: R(e) }));
-  const cl = [...document.querySelectorAll('#seoulMap .battle-cluster-svg')].map(g => ({ id: g.dataset.zone, rects: [...g.querySelectorAll('rect')].map(R) }));
-  const dots = [...document.querySelectorAll('#seoulMap .hq-dot .dot-bg')].map(R);
-  const out = { guGu: [], guZone: [], guCluster: [], guDot: 0 };
+  const cl = [...document.querySelectorAll('#seoulMap .battle-cluster-svg')].map(g => ({ id: g.dataset.zone, rects: [...g.querySelectorAll('rect, text')].map(R) }));
+  const dots = [...document.querySelectorAll('#seoulMap .hq-dot')].map(g => ({ id: g.dataset.school, zone: g.dataset.zone, r: R(g.querySelector('.dot-bg')) }));
+  const out = { guGu: [], guCluster: [], guDot: 0, dotCluster: [] };
   for (let i = 0; i < gl.length; i++) {
     for (let j = i + 1; j < gl.length; j++) if (ov(gl[i].r, gl[j].r)) out.guGu.push(gl[i].gu + '/' + gl[j].gu);
-    for (const z of zl) if (z.t !== gl[i].gu && ov(gl[i].r, z.r)) out.guZone.push(gl[i].gu + '/' + z.t);
-    for (const c of cl) for (const rc of c.rects) if (ov(gl[i].r, rc)) out.guCluster.push(gl[i].gu + '/' + c.id);
-    for (const d of dots) if (ov(gl[i].r, d)) out.guDot++;
+    for (const c of cl) for (const rc of c.rects) if (ov(gl[i].r, rc)) { out.guCluster.push(gl[i].gu + '/' + c.id); break; }
+    for (const d of dots) if (ov(gl[i].r, d.r)) out.guDot++;
+  }
+  for (const d of dots) {
+    for (const c of cl) if (c.id === d.zone) {
+      for (const rc of c.rects) if (ov(d.r, rc)) { out.dotCluster.push(d.id + '/' + c.id); break; }
+    }
   }
   return out;
 }"""
@@ -97,13 +105,15 @@ OVERLAP_JS = r"""() => {
 
 def check_all(page, prefix, logs):
     info = page.evaluate(INFO_JS)
-    ok(prefix + " zones 45 / dots+clusters = 35", info["zones"] == 45 and info["dots"] + info["clusters"] == 35, f"{info['zones']}/{info['dots']}+{info['clusters']}")
+    ok(prefix + " zones 45 / dots 35 / clusters 8", info["zones"] == 45 and info["dots"] == 35 and info["clusters"] == 8, f"{info['zones']}/{info['dots']}/{info['clusters']}")
+    ok(prefix + " 지시선(leader-line) 전면 제거 = 0", info["leaders"] == 0, info["leaders"])
+    ok(prefix + " 작은 동네 이름(zone-label) 전면 제거 = 0", info["zlabels"] == 0, info["zlabels"])
     ok(prefix + " 25개 자치구 굵은 경계선 레이어 = 25", info["guBorders"] == 25, info["guBorders"])
     gs = info["guStroke"] or {}
     ok(prefix + " 자치구 경계선 stroke-width 2.5~3px · #2B2520 · 굵은 선", 2.5 <= gs.get("w", 0) <= 3.2 and gs.get("color") == "rgb(43, 37, 32)" and gs.get("pe") == "none", gs)
     zs = info["zoneStroke"] or {}
     ok(prefix + " 생활권 분할선은 얇은 점선(경계선보다 얇음)", zs.get("w", 9) <= 1.5 and zs.get("w", 9) < gs.get("w", 0) and zs.get("dash", "none") not in ("none", ""), zs)
-    ok(prefix + " 자치구 경계선이 구역 위·이름표 아래 레이어", isinstance(info["guBordersAfterZones"], int) and info["guBordersAfterZones"] != False, info["guBordersAfterZones"])
+    ok(prefix + " 레이어 순서: 자치구경계 → 구이름 → 교전클러스터 → 본진핀(최상단)", info["layerOrderOk"], info["layerOrderOk"])
     labels = info["labels"]
     texts = [L["text"] for L in labels]
     ok(prefix + " 자치구 대표 라벨 25개 = 서울 25개 자치구 전체", len(labels) == 25 and sorted(texts) == sorted(GU25), len(labels))
@@ -112,15 +122,15 @@ def check_all(page, prefix, logs):
     splitvis = [g for g in SPLIT9 if any(L["text"] == g and not L["hidden"] for L in labels)]
     ok(prefix + " 쪼개진 9개 구 이름 전부 표시 (서대문·성북·마포·노원·동대문·동작·광진·종로·서초)", len(splitvis) == 9, splitvis)
     minfs = min(L["fs"] for L in vis) if vis else 0
-    ok(prefix + " 대표 라벨 글자 크기 >= 14 (viewBox 단위)", minfs >= 14, minfs)
-    ok(prefix + " 대표 라벨 크림 헤일로(#FFFDF7, >=3.5px) · Galmuri11", all(L["stroke"] == "rgb(255, 253, 247)" and L["halo"] >= 3.5 and "Galmuri11" in L["family"] for L in vis), {"halo": vis[0]["halo"] if vis else None})
+    maxfs = max(L["fs"] for L in vis) if vis else 0
+    ok(prefix + " 대표 라벨 글자 크기 14.5~26 (더 크게 확대)", minfs >= 14.5 and maxfs >= 24, f"min={minfs}, max={maxfs}")
+    ok(prefix + " 대표 라벨 크림 헤일로(#FFFDF7, >=4.5px) · Galmuri11", all(L["stroke"] == "rgb(255, 253, 247)" and L["halo"] >= 4.5 and "Galmuri11" in L["family"] for L in vis), {"halo": vis[0]["halo"] if vis else None})
     ok(prefix + " 대표 라벨이 자기 자치구 폴리곤 안에 있음", info["insideAll"], info["notInside"][:4])
     ov = page.evaluate(OVERLAP_JS)
     ok(prefix + " 대표 라벨끼리 겹침 0", len(ov["guGu"]) == 0, ov["guGu"])
-    ok(prefix + " 대표 라벨 ↔ 생활권 이름표 겹침 0", len(ov["guZone"]) == 0, ov["guZone"])
-    ok(prefix + " 대표 라벨 ↔ 교전 ⚔️ 클러스터 배지·게이지 겹침 0", len(ov["guCluster"]) == 0, ov["guCluster"])
+    ok(prefix + " 대표 라벨 ↔ 교전 ⚔️ 클러스터 겹침 0", len(ov["guCluster"]) == 0, ov["guCluster"])
     ok(prefix + " 대표 라벨 ↔ 본진 도트 겹침 0", ov["guDot"] == 0, ov["guDot"])
-    ok(prefix + " 생활권 이름표 표시 >= 25개 (기존 수준 유지)", info["zlabelsVisible"] >= 25, info["zlabelsVisible"])
+    ok(prefix + " 본진 도트 ↔ 교전 ⚔️ 클러스터 겹침 0 (연세대 등 좁은 구역 포함)", len(ov["dotCluster"]) == 0, ov["dotCluster"])
     ok(prefix + " no horizontal overflow", info["sw"] == info["cw"], f"{info['sw']}/{info['cw']}")
     ok(prefix + " Galmuri11 loaded", info["galmuri"], "")
     ok(prefix + " console errors 0", len(logs) == 0, logs[:3])
@@ -128,7 +138,10 @@ def check_all(page, prefix, logs):
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    try:
+        b = p.chromium.launch()
+    except Exception:
+        b = p.chromium.launch(channel="chrome")
 
     # ================= DESKTOP 1440×900 =================
     ctx = b.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
@@ -148,6 +161,52 @@ with sync_playwright() as p:
     shot(page, TAG + "_desktop_zoom256")
     ok("desktop zoom 256%", page.inner_text("#zoomLevel") == "256%", page.inner_text("#zoomLevel"))
     page.click("#zoomReset"); page.wait_for_timeout(200)
+    # 구 이름 클릭 → 상세 패널 열림 & 9개 분할 구 생활권 선택 칩
+    page.locator('#seoulMap text.gu-label[data-gu="서대문구"]').click()
+    page.wait_for_timeout(300)
+    ok("desktop 구 이름 클릭(서대문구) → 패널 열림 & 생활권 4개 칩", page.evaluate("document.getElementById('zonePanel').classList.contains('open')") and page.locator("#zonePanelBody .gu-chip").count() == 4, page.inner_text("#zonePanelTitle"))
+    page.evaluate("document.getElementById('zonePanelClose').click()"); page.wait_for_timeout(200)
+    page.locator('#seoulMap text.gu-label[data-gu="마포구"]').click()
+    page.wait_for_timeout(300)
+    ok("desktop 2분할 구 이름 클릭(마포구) → 생활권 2개 칩", page.locator("#zonePanelBody .gu-chip").count() == 2, page.inner_text("#zonePanelTitle"))
+    page.evaluate("document.getElementById('zonePanelClose').click()"); page.wait_for_timeout(200)
+    # 연세대 본진 3상태(교전 중 · 점령 전 평화 · 점령 후) HQ 핀 가시성 검증
+    yonsei_states = page.evaluate(r"""() => {
+      const check = () => {
+        const dot = document.querySelector('#seoulMap .hq-dot[data-school="yonsei"]');
+        const bg = dot ? dot.querySelector('.dot-bg') : null;
+        const cl = document.querySelector('#seoulMap .battle-cluster-svg[data-zone="seodaemun-yonsei"]');
+        const dr = bg ? bg.getBoundingClientRect() : null;
+        let overlap = false;
+        if (dr && cl) {
+          cl.querySelectorAll('rect, text').forEach(el => {
+            const r = el.getBoundingClientRect();
+            if (dr.left < r.right - 0.5 && r.left < dr.right - 0.5 && dr.top < r.bottom - 0.5 && r.top < dr.bottom - 0.5) overlap = true;
+          });
+        }
+        return { visible: !!(dr && dr.width > 0 && dr.height > 0), hasClip: !!(dot && dot.getAttribute('clip-path')), hasCluster: !!cl, overlap };
+      };
+      const contested = check();
+      const s = UnivGame.getState();
+      // 점령 전(평화)
+      s.zones['seodaemun-yonsei'].gauges = {};
+      s.hqs['hq-yonsei'].gauges = {};
+      UnivApp.renderAll();
+      const peaceful = check();
+      // 점령 후(고려대가 땅+본진 점령)
+      s.zones['seodaemun-yonsei'].owner = 'korea';
+      s.hqs['hq-yonsei'].owner = 'korea';
+      UnivApp.renderAll();
+      const captured = check();
+      const stolenCls = document.querySelector('#seoulMap .hq-dot[data-school="yonsei"]').classList.contains('stolen');
+      UnivGame.resetDemo();
+      UnivApp.renderAll();
+      return { contested, peaceful, captured, stolenCls };
+    }""")
+    ok("desktop 연세대 본진 점령 전·교전 중·점령 후 모두 HQ 핀 가시·비겹침·비클리핑",
+       yonsei_states["contested"]["visible"] and not yonsei_states["contested"]["overlap"] and not yonsei_states["contested"]["hasClip"]
+       and yonsei_states["peaceful"]["visible"] and yonsei_states["captured"]["visible"] and yonsei_states["stolenCls"],
+       yonsei_states)
     # 구역 선택 → 선택 외곽선이 굵은 경계선 위 레이어에 표시
     page.evaluate("UnivApp.openZonePanel('seodaemun-ewha')"); page.wait_for_timeout(350)
     sel = page.evaluate("[...document.querySelectorAll('#seoulMap .zone-outline')].map(e => e.getAttribute('class'))")

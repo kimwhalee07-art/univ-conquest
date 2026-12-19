@@ -23,7 +23,7 @@
     rankBtn: $('rankBtn'), profileBtn: $('profileBtn'),
     mapBox: $('mapBox'), mapFrame: $('mapFrame'), mapZoom: $('mapZoom'), mapCanvas: $('mapCanvas'), mapInner: $('mapInner'),
     seoulMap: $('seoulMap'), mapOverlay: $('mapOverlay'), mapFx: $('mapFx'),
-    leaderSvg: $('leaderSvg'), bandN: $('bandN'), bandS: $('bandS'), bandW: $('bandW'), bandE: $('bandE'),
+    bandN: $('bandN'), bandS: $('bandS'), bandW: $('bandW'), bandE: $('bandE'),
     zoomControls: $('zoomControls'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'), zoomReset: $('zoomReset'), zoomLevel: $('zoomLevel'),
     quizBtn: $('quizBtn'), quizMeta: $('quizMeta'), quizBtnMobile: $('quizBtnMobile'), mobileMe: $('mobileMe'),
     meCard: $('meCard'), feedList: $('feedList'),
@@ -39,25 +39,20 @@
     spend: null
   };
   /* =========================================================
-     지도 (SVG) 구성 — 크림 페이퍼 톤 · 바깥 대학 이름표 + 지시선 · 확대/이동
+     지도 (SVG) 구성 — 크림 페이퍼 톤 · 25개 자치구 라벨 · 바깥 대학 이름표 · 확대/이동
      ========================================================= */
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var EMPTY_FILL = '#FAF5E8';
   var MAP_BBOX = { x0: 32, x1: 968, y0: 32, y1: 800 };
   var ZOOM_MAX = 3.8;
   var ZOOM_STEP = 1.6;
-  // 자치구 대표 라벨은 데스크톱·모바일 같은 viewBox 좌표·글자 크기 배치를 그대로 쓴다
-  // (모바일은 지도가 작게 그려지므로 256% 확대로 읽고, 100%에서도 25개 구 이름이 모두 보인다)
-  var NARROW_K = 1;
 
   var zoneGeo = {};      // zoneId -> { pts, vc:[x,y], r(내접 반지름) }
   var pathEls = {};
-  var labelEls = {};
-  var guLabelEls = {};   // gu -> { el, pos:{x,y,fs}, promoted }
+  var guLabelEls = {};   // gu -> { el, gu, len, pos }
   var guGeo = {};        // gu -> { pts, bbox, zones }
-  var layer = { guBorders: null, outline: null, labels: null, guLabels: null, dots: null, clusters: null };
+  var layer = { guBorders: null, outline: null, guLabels: null, clusters: null, dots: null };
   var uniBadges = {};    // schoolId -> button
-  var leaderEls = {};    // schoolId -> { halo, line }
   var zoom = { scale: 1, tx: 0, ty: 0 };
   var layout = { narrow: false, cw: 0, ch: 0, inner: { x: 0, y: 0, w: 0, h: 0 }, topH: 0, botH: 0, sideW: 0 };
   var pointers = new Map();
@@ -185,298 +180,73 @@
     layer.outline = svgEl('g', { 'class': 'zone-outline-layer' });
     els.seoulMap.appendChild(layer.outline);
 
-    layer.labels = svgEl('g', { 'class': 'zone-label-layer' });
+    // 레이어 순서: 자치구 25개 이름표 → 교전 클러스터 → 본진 핀(최상단·클리핑 없음)
     layer.guLabels = svgEl('g', { 'class': 'gu-label-layer' });
-    layer.dots = svgEl('g', { 'class': 'hq-dot-layer' });
     layer.clusters = svgEl('g', { 'class': 'cluster-layer' });
-    els.seoulMap.appendChild(layer.labels);
+    layer.dots = svgEl('g', { 'class': 'hq-dot-layer' });
     els.seoulMap.appendChild(layer.guLabels);
-    els.seoulMap.appendChild(layer.dots);
     els.seoulMap.appendChild(layer.clusters);
+    els.seoulMap.appendChild(layer.dots);
 
-    G.ZONES.forEach(function (z) { buildZoneLabel(z); });
     buildGuLabels();
   }
 
-  /* ---------- 구역(자치구·생활권) 이름표 ---------- */
-  function zoneShortName(z) {
-    if (!z.unis.length) return z.gu;
-    var parts = z.name.split('·');
-    if (parts.length > 1 && parts[0] === '공릉' && z.id === 'nowon-swu') return parts[1].replace(/권$/, '');
-    return parts[0];
-  }
-  function rectFitsPoly(cx, cy, w, h, poly) {
-    // 글자 상자 기준 테두리 안쪽 85% 지점까지 폴리곤 안이면 통과 (모서리 여유)
-    var dx = w / 2 * 0.85, dy = h / 2 * 0.85;
-    var probes = [[0, 0], [-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy], [0, -dy], [0, dy], [-dx, 0], [dx, 0]];
-    for (var i = 0; i < probes.length; i++) {
-      if (!pointInPoly(cx + probes[i][0], cy + probes[i][1], poly)) return false;
-    }
-    return true;
-  }
-  function clusterRowsFor(z) {
-    var attackers = G.gaugeList('land', z.id);
-    if (!attackers.length) {
-      var best = [];
-      z.hqs.forEach(function (hid) {
-        var list = G.gaugeList('hq', hid);
-        if (list.length && (!best.length || list[0].value > best[0].value)) best = list;
-      });
-      attackers = best;
-    }
-    return Math.min(clusterMetrics(zoneGeo[z.id].r).maxRows, attackers.length);
-  }
-  function buildZoneLabel(z) {
-    var geo = zoneGeo[z.id];
-    var text = zoneShortName(z);
-    var len = Math.max(1, text.length);
-    // 대학이 없는 자치구는 구역 이름표 자체가 자치구 대표 라벨(굵은 경계선과 같은 톤)을 겸한다
-    var isGuLabel = (z.unis.length === 0 && z.gu === text);
-    var bb = z.bbox;
-    var fs0 = Math.min(bb[2] * 0.84 / len, bb[3] * 0.34);
-    fs0 = Math.max(9, Math.min(fs0, 20));
-    if (isGuLabel) fs0 = Math.max(9, Math.min(fs0 * NARROW_K, 20 * NARROW_K));
-    var hqPts = z.hqs.map(function (hid) { return G.HQS[hid].pos; });
-    var cm = clusterMetrics(geo.r);
-    var R = geo.r;
-
-    function valid(x, y, fs, avoidBox) {
-      var w = fs * len * 0.95, h = fs * 1.1;
-      if (!rectFitsPoly(x, y, w, h, geo.pts)) return false;
-      for (var i = 0; i < hqPts.length; i++) {
-        if (Math.abs(hqPts[i][0] - x) < w / 2 + 9 && Math.abs(hqPts[i][1] - y) < h / 2 + 9) return false;
-      }
-      if (avoidBox) {
-        if (Math.abs(x - geo.vc[0]) < avoidBox.hw + w / 2 + 2 && Math.abs(y - geo.vc[1]) < avoidBox.hh + h / 2 + 2) return false;
-      }
-      return true;
-    }
-    function findPos(fs, avoidBox) {
-      var w = fs * len * 0.95, h = fs * 1.1;
-      var cands = [];
-      if (avoidBox) {
-        var dy = Math.max(avoidBox.hh + h / 2 + 3, R * 0.55), dx = Math.max(avoidBox.hw + w / 2 + 3, R * 0.55);
-        cands = [
-          [0, dy], [0, -dy], [dx, 0], [-dx, 0],
-          [0, dy + 5], [0, -dy - 5], [dx + 4, 0], [-dx - 4, 0],
-          [dx * 0.8, dy * 0.8], [-dx * 0.8, dy * 0.8], [dx * 0.8, -dy * 0.8], [-dx * 0.8, -dy * 0.8],
-          [0, dy + 12], [0, -dy - 12], [dx + 10, 0], [-dx - 10, 0]
-        ];
-      } else {
-        cands = [[0, 0], [0, 0.58 * R], [0, -0.58 * R], [0.58 * R, 0], [-0.58 * R, 0]];
-        for (var i = 0; i < hqPts.length; i++) {
-          var p = hqPts[i];
-          var oy = (p[1] >= geo.vc[1] ? 1 : -1), ox = (p[0] >= geo.vc[0] ? 1 : -1);
-          cands.push([p[0] - geo.vc[0], p[1] - geo.vc[1] + oy * (9 + h / 2)]);
-          cands.push([p[0] - geo.vc[0], p[1] - geo.vc[1] - oy * (9 + h / 2)]);
-          cands.push([p[0] - geo.vc[0] + ox * (9 + w / 2), p[1] - geo.vc[1]]);
-          cands.push([p[0] - geo.vc[0] - ox * (9 + w / 2), p[1] - geo.vc[1]]);
-        }
-        cands.push([0, 0.82 * R], [0, -0.82 * R], [0.85 * R, 0], [-0.85 * R, 0], [0, 0.95 * R], [0, -0.95 * R]);
-      }
-      for (var k = 0; k < cands.length; k++) {
-        var x = geo.vc[0] + cands[k][0], y = geo.vc[1] + cands[k][1];
-        if (valid(x, y, fs, avoidBox)) return [x, y];
-      }
-      return null;
-    }
-    var calm = null;
-    var scales = [1, 0.86, 0.72, 0.6];
-    for (var si = 0; si < scales.length && !calm; si++) {
-      var fsT = Math.max(8, fs0 * scales[si]);
-      var p = findPos(fsT, false);
-      if (p) calm = { x: p[0], y: p[1], fs: fsT };
-    }
-    // 교전 클러스터(실제 게이지 줄 수)를 피한 이름표 위치 — 줄 수별로 미리 계산
-    var contestedByRows = {};
-    if (R >= 15) {
-      var fsC0 = Math.min(fs0, Math.max(9, R * 0.42));
-      for (var rc = 1; rc <= cm.maxRows; rc++) {
-        var barsH = rc * cm.rowH + (rc - 1) * cm.rowGap;
-        var totalH = cm.clashF + (cm.badgeH ? cm.gap + cm.badgeH : 0) + (rc ? cm.gap + barsH : 0);
-        var box = { hw: cm.hw, hh: Math.min(totalH / 2, cm.hh) };
-        var spot = null;
-        var scalesC = [1, 0.85, 0.7, 0.58];
-        for (var ci = 0; ci < scalesC.length && !spot; ci++) {
-          var fsC = Math.max(8, fsC0 * scalesC[ci]);
-          var pc = findPos(fsC, box);
-          if (pc) spot = { x: pc[0], y: pc[1], fs: fsC };
-        }
-        contestedByRows[rc] = spot;
-      }
-    }
-    var el = svgEl('text', { 'class': 'zone-label' + (isGuLabel ? ' gu-label' : ''), 'font-size': fs0 }, text);
-    if (isGuLabel) el.setAttribute('data-gu', z.gu);
-    layer.labels.appendChild(el);
-    labelEls[z.id] = { el: el, calm: calm, contestedByRows: contestedByRows, len: len, text: text, promoted: isGuLabel };
-    if (isGuLabel) guLabelEls[z.gu] = { el: el, gu: z.gu, len: len, promoted: true, zoneId: z.id };
-  }
-  function applyLabelState(z) {
-    var L = labelEls[z.id];
-    if (!L) return;
-    var pos;
-    if (G.isContestedZone(z.id)) {
-      var rows = Math.max(1, clusterRowsFor(z));
-      pos = L.contestedByRows[rows] || null;
-    } else {
-      pos = L.calm;
-    }
-    if (!pos) { L.el.classList.add('hidden'); return; }
-    if (L.suppressed) { L.el.classList.add('hidden'); return; }
-    L.el.classList.remove('hidden');
-    L.el.setAttribute('x', pos.x.toFixed(1));
-    L.el.setAttribute('y', pos.y.toFixed(1));
-    L.el.setAttribute('font-size', pos.fs.toFixed(1));
-  }
-
-  /* ---------- 서울 25개 자치구 대표 라벨 (서대문구 · 성북구 · 마포구 · 노원구 …) ---------- */
-  // 자치구 대표 라벨 배치표 — [x, y, 글자크기] (viewBox 좌표 · 좁은 화면은 NARROW_K 배율)
-  // 대학이 없는 10개 구(강동·강남·영등포·금천·구로·강서·양천·은평·강북·중랑)는 기존 구역 이름표를
-  // 자치구 대표 라벨로 승격해 따로 두지 않는다. 아래 15개 구만 새 대표 라벨을 배치한다.
+  /* ---------- 서울 25개 자치구 이름표 (크고 선명하게 · 클릭 가능 · 겹침 없음) ---------- */
+  // 25개 자치구 전체 배치표 — [x, y, font-size] (viewBox 1000×836 좌표)
   var GU_LABEL_LAYOUT = {
-    '중구': [518.4, 426.8, 20],
-    '동대문구': [697.8, 398.4, 15],
-    '광진구': [758.7, 463.4, 14],
-    '성동구': [658.3, 454.5, 19],
-    '용산구': [488.0, 534.0, 20],
-    '도봉구': [629.1, 100.0, 20],
-    '서대문구': [428.9, 353.0, 16],
-    '동작구': [491.0, 601.9, 15],
-    '종로구': [493.0, 301.0, 20],
-    '관악구': [492.5, 702.5, 20],
-    '성북구': [548.5, 326.9, 15],
-    '노원구': [718.6, 128.5, 20],
-    '마포구': [316.0, 411.5, 20],
-    '송파구': [844.3, 621.2, 20],
-    '서초구': [684.4, 732.7, 20]
+    '강남구': [668.0, 582.0, 26],
+    '강동구': [868.8, 458.6, 26],
+    '강북구': [594.4, 219.3, 26],
+    '강서구': [149.1, 415.3, 26],
+    '관악구': [442.8, 738.5, 26],
+    '광진구': [768.8, 443.0, 22],
+    '구로구': [210.6, 620.3, 26],
+    '금천구': [356.3, 740.0, 20],
+    '노원구': [720.2, 121.5, 26],
+    '도봉구': [630.7, 98.5, 26],
+    '동대문구': [678.6, 387.4, 22],
+    '동작구': [491.7, 579.5, 14.5],
+    '마포구': [304.1, 405.8, 26],
+    '서대문구': [433.5, 347.0, 14.5],
+    '서초구': [586.5, 652.2, 26],
+    '성동구': [646.0, 466.0, 23],
+    '성북구': [687.7, 292.5, 17],
+    '송파구': [808.9, 572.2, 26],
+    '양천구': [251.8, 547.0, 26],
+    '영등포구': [350.5, 531.0, 24],
+    '용산구': [511.0, 506.9, 26],
+    '은평구': [398.4, 262.8, 26],
+    '종로구': [484.9, 270.2, 24],
+    '중구': [512.0, 434.0, 22],
+    '중랑구': [764.4, 321.8, 26]
   };
-  // 자치구 대표 라벨이 들어가는 자리에 있던 좁은 생활권 이름표는 대표 라벨에 자리를 내준다
-  var GU_LABEL_SUPPRESS = { '서대문구': ['seodaemun-chugye'] };
-  function rectsOverlap(a, b, pad) {
-    pad = pad || 0;
-    return a[0] < b[0] + b[2] + pad && b[0] < a[0] + a[2] + pad && a[1] < b[1] + b[3] + pad && b[1] < a[1] + a[3] + pad;
-  }
-  function rectInsidePolyStrong(cx, cy, w, h, poly) {
-    var dx = w / 2 * 0.92, dy = h / 2 * 0.92;
-    var probes = [[0, 0], [-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy], [0, -dy], [0, dy], [-dx, 0], [dx, 0]];
-    for (var i = 0; i < probes.length; i++) {
-      if (!pointInPoly(cx + probes[i][0], cy + probes[i][1], poly)) return false;
+  function guDefaultZoneId(gu) {
+    var zs = G.GU_ZONES[gu] || [];
+    if (!zs.length) return null;
+    for (var i = 0; i < zs.length; i++) {
+      if (G.isContestedZone(zs[i])) return zs[i];
     }
-    return true;
-  }
-  function clearOfBorder(cx, cy, poly) {
-    var d = Infinity;
-    for (var i = 0, n = poly.length; i < n; i++) {
-      var a = poly[i], b = poly[(i + 1) % n];
-      var dd = distToSeg(cx, cy, a[0], a[1], b[0], b[1]);
-      if (dd < d) d = dd;
-    }
-    return d;
-  }
-  function currentLabelSpot(z) {
-    var L = labelEls[z.id];
-    if (!L) return null;
-    if (G.isContestedZone(z.id)) {
-      var rows = Math.max(1, clusterRowsFor(z));
-      return L.contestedByRows[rows] || null;
-    }
-    return L.calm;
+    return zs[0];
   }
   function buildGuLabels() {
     var gus = (MAP.gu_borders || []).slice();
     gus.forEach(function (gb) {
       guGeo[gb.gu] = { pts: parsePoly(gb.path), bbox: gb.bbox, zones: G.GU_ZONES[gb.gu] || [] };
-    });
-    // 장애물: 현재 표시되는 구역(생활권) 이름표 · 교전 클러스터 · 본진 도트
-    var soft = [], hard = [];
-    G.ZONES.forEach(function (z) {
-      var L = labelEls[z.id];
-      var pos = currentLabelSpot(z);
-      if (pos && L) {
-        var w = pos.fs * L.len * 0.95, h = pos.fs * 1.1;
-        soft.push([pos.x - w / 2, pos.y - h / 2, w, h]);
-      }
-      var geo = zoneGeo[z.id];
-      if (G.isContestedZone(z.id)) {
-        var cm = clusterMetrics(geo.r);
-        var rows = Math.max(1, clusterRowsFor(z));
-        var barsH = rows * cm.rowH + (rows - 1) * cm.rowGap;
-        var totalH = cm.clashF + (cm.badgeH ? cm.gap + cm.badgeH : 0) + (rows ? cm.gap + barsH : 0);
-        var hh = Math.min(totalH / 2, cm.hh);
-        hard.push([geo.vc[0] - cm.hw, geo.vc[1] - hh, cm.hw * 2, hh * 2]);
-      }
-      z.hqs.forEach(function (hid) {
-        var p = G.HQS[hid].pos;
-        hard.push([p[0] - 9, p[1] - 9, 18, 18]);
-      });
-    });
-    // 좁은 자치구부터 자리를 잡아 넓은 구가 남는 자리를 쓰게 한다
-    Object.keys(GU_LABEL_SUPPRESS).forEach(function (gu) {
-      GU_LABEL_SUPPRESS[gu].forEach(function (zid) { if (labelEls[zid]) labelEls[zid].suppressed = true; });
-    });
-    var pending = gus.filter(function (gb) { return !guLabelEls[gb.gu]; });
-    pending.sort(function (a, b) { return (a.bbox[2] * a.bbox[3]) - (b.bbox[2] * b.bbox[3]); });
-    var placed = [];
-    pending.forEach(function (gb) {
-      var p = guGeo[gb.gu], len = gb.gu.length, bb = gb.bbox;
       var fixed = GU_LABEL_LAYOUT[gb.gu];
-      if (fixed) {
-        var fsF = Math.min(20 * NARROW_K, fixed[2] * NARROW_K);
-        var wF = fsF * len * 0.95, hF = fsF * 1.1;
-        var resF = { x: fixed[0], y: fixed[1], fs: fsF, box: [fixed[0] - wF / 2, fixed[1] - hF / 2, wF, hF] };
-        placed.push(resF.box);
-        var elF = svgEl('text', {
-          'class': 'gu-label', 'font-size': resF.fs.toFixed(1), 'data-gu': gb.gu,
-          x: resF.x.toFixed(1), y: resF.y.toFixed(1)
-        }, gb.gu);
-        layer.guLabels.appendChild(elF);
-        guLabelEls[gb.gu] = { el: elF, gu: gb.gu, len: len, promoted: false, pos: resF };
-        return;
-      }
-      var fsBase = clamp(Math.min(bb[2] * 0.86 / len, bb[3] * 0.30), 11, 20) * NARROW_K;
-      var result = null;
-      var scales = [1, 0.88, 0.77, 0.66];
-      // strict: 생활권 이름표까지 피함 → 자리가 없으면 교전 클러스터·도트만 피하고 이름표와 겹침 허용
-      for (var strict = 1; strict >= 0 && !result; strict--) {
-        for (var si = 0; si < scales.length && !result; si++) {
-          var fs = Math.max(9, fsBase * scales[si]);
-          var w = fs * len * 0.95, h = fs * 1.1;
-          var best = null;
-          var step = 4;
-          var x0 = bb[0] + w / 2, x1 = bb[0] + bb[2] - w / 2, y0 = bb[1] + h / 2, y1 = bb[1] + bb[3] - h / 2;
-          for (var y = y0; y <= y1; y += step) {
-            for (var x = x0; x <= x1; x += step) {
-              if (!pointInPoly(x, y, p.pts)) continue;
-              if (!rectInsidePolyStrong(x, y, w, h, p.pts)) continue;
-              var box = [x - w / 2, y - h / 2, w, h];
-              var bad = false, k;
-              for (k = 0; k < hard.length; k++) if (rectsOverlap(box, hard[k], 4)) { bad = true; break; }
-              if (bad) continue;
-              for (k = 0; k < placed.length; k++) if (rectsOverlap(box, placed[k], 5)) { bad = true; break; }
-              if (bad) continue;
-              if (strict) {
-                for (k = 0; k < soft.length; k++) if (rectsOverlap(box, soft[k], 3)) { bad = true; break; }
-                if (bad) continue;
-              }
-              var score = clearOfBorder(x, y, p.pts) - (w + h) * 0.25;
-              if (!best || score > best.score) best = { x: x, y: y, fs: fs, score: score, box: box };
-            }
-          }
-          if (best) result = best;
-        }
-      }
-      if (!result) {
-        var c = gb.center;
-        var fs2 = Math.max(9, fsBase * 0.6), w2 = fs2 * len * 0.95, h2 = fs2 * 1.1;
-        result = { x: c[0], y: c[1], fs: fsBase, box: [c[0] - w2 / 2, c[1] - h2 / 2, w2, h2] };
-      }
-      placed.push(result.box);
+      var x = fixed ? fixed[0] : gb.center[0];
+      var y = fixed ? fixed[1] : gb.center[1];
+      var fs = fixed ? fixed[2] : 22;
+      var zid = guDefaultZoneId(gb.gu);
       var el = svgEl('text', {
-        'class': 'gu-label', 'font-size': result.fs.toFixed(1), 'data-gu': gb.gu,
-        x: result.x.toFixed(1), y: result.y.toFixed(1)
+        'class': 'gu-label',
+        'font-size': fs.toFixed(1),
+        'data-gu': gb.gu,
+        'data-zone': zid || '',
+        x: x.toFixed(1),
+        y: y.toFixed(1)
       }, gb.gu);
       layer.guLabels.appendChild(el);
-      guLabelEls[gb.gu] = { el: el, gu: gb.gu, len: len, promoted: false, pos: result };
+      guLabelEls[gb.gu] = { el: el, gu: gb.gu, len: gb.gu.length, pos: { x: x, y: y, fs: fs } };
     });
   }
 
@@ -496,28 +266,75 @@
     });
   }
 
-  /* ---------- 본진 픽셀 도트 핀 ---------- */
+  /* ---------- 본진 픽셀 성(HQ) 핀 — 최상단 레이어·클리핑 없음 ---------- */
   function makeHqDot(hid) {
     var hq = G.HQS[hid];
     var h = state.hqs[hid];
     var owner = G.SCHOOLS[h.owner];
     var stolen = h.owner !== h.originalOwner;
+    var contested = G.isContestedZone(hq.zoneId);
     var g = svgEl('g', {
-      'class': 'hq-dot' + (stolen ? ' stolen' : '') + (ui.selectedZone === hq.zoneId ? ' selected' : ''),
+      'class': 'hq-dot' + (stolen ? ' stolen' : '') + (contested ? ' contested' : '') + (ui.selectedZone === hq.zoneId ? ' selected' : ''),
       transform: 'translate(' + hq.pos[0] + ',' + hq.pos[1] + ')'
     });
     g.dataset.zone = hq.zoneId; g.dataset.hq = hid; g.dataset.school = hq.schoolId;
     g.appendChild(svgEl('title', null, hq.name + ' · ' + owner.name + (stolen ? '가 점령 중 (원래 주인 ' + G.SCHOOLS[h.originalOwner].name + ')' : '') + ' · 누르면 구역 상세'));
     g.appendChild(svgEl('circle', { 'class': 'dot-hit', r: 15 }));
+    // 크림 헤일로로 교전 클러스터나 어두운 점령색 위에서도 본진 핀이 선명하게 분리
+    g.appendChild(svgEl('rect', { 'class': 'dot-halo', x: -9.5, y: -11, width: 19, height: 20.5, rx: 2 }));
+    // 픽셀 성곽(본진) 톱니 지붕
+    g.appendChild(svgEl('path', { 'class': 'dot-crown', d: 'M-7,-7 L-7,-10 L-4,-10 L-4,-8 L-1.5,-8 L-1.5,-10 L1.5,-10 L1.5,-8 L4,-8 L4,-10 L7,-10 L7,-7 Z' }));
     g.appendChild(svgEl('rect', { 'class': 'dot-bg', x: -7, y: -7, width: 14, height: 14 }));
-    g.appendChild(svgEl('rect', { 'class': 'dot-fill', x: -4, y: -4, width: 8, height: 8, fill: owner.color }));
-    g.appendChild(svgEl('rect', { 'class': 'dot-shine', x: -4, y: -4, width: 3, height: 3 }));
-    if (stolen) g.appendChild(svgEl('rect', { 'class': 'dot-flag', x: 5, y: -12, width: 5, height: 5 }));
+    g.appendChild(svgEl('rect', { 'class': 'dot-fill', x: -4.2, y: -4.2, width: 8.4, height: 8.4, fill: owner.color }));
+    g.appendChild(svgEl('rect', { 'class': 'dot-shine', x: -4.2, y: -4.2, width: 3, height: 3 }));
+    if (stolen) g.appendChild(svgEl('rect', { 'class': 'dot-flag', x: 5, y: -13, width: 5, height: 5 }));
     return g;
   }
   function makeHqPin(hid) {
     // (호환용) HTML 핀 — 현재는 도트 핀(SVG) 사용
     return makeHqDot(hid);
+  }
+
+  /* ---------- 교전 클러스터 중심 선택 — 본진 핀과 겹치지 않는 구역 내부 최적점 ---------- */
+  function clusterCenterFor(z, m, totalH) {
+    var geo = zoneGeo[z.id];
+    var hqPts = z.hqs.map(function (hid) { return G.HQS[hid].pos; });
+    if (!hqPts.length) return [geo.vc[0], geo.vc[1]];
+    var bb = z.bbox;
+    var best = null;
+    // 후보점: 기본 중심 + 구역 내부 격자 샘플 → 본진 핀에서 충분히 떨어지면서 경계 안쪽인 지점 선택
+    var cands = [[geo.vc[0], geo.vc[1]]];
+    var N = 9;
+    for (var i = 0; i < N; i++) {
+      for (var j = 0; j < N; j++) {
+        var px = bb[0] + bb[2] * (i + 0.5) / N;
+        var py = bb[1] + bb[3] * (j + 0.5) / N;
+        if (pointInPoly(px, py, geo.pts)) cands.push([px, py]);
+      }
+    }
+    var hwNeed = Math.max(m.hw, m.clashF * 0.65) + 15, hhNeed = totalH / 2 + 17;
+    for (var k = 0; k < cands.length; k++) {
+      var cx = cands[k][0], cy = cands[k][1];
+      var overlapsHq = false;
+      var dHq = Infinity;
+      for (var h = 0; h < hqPts.length; h++) {
+        var dx = Math.abs(cx - hqPts[h][0]), dy = Math.abs(cy - hqPts[h][1]);
+        if (dx < hwNeed && dy < hhNeed) overlapsHq = true;
+        var dd = Math.hypot(dx, dy);
+        if (dd < dHq) dHq = dd;
+      }
+      // 폴리곤 경계까지의 거리
+      var dEdge = Infinity;
+      for (var e = 0, en = geo.pts.length; e < en; e++) {
+        var a = geo.pts[e], b = geo.pts[(e + 1) % en];
+        var de = distToSeg(cx, cy, a[0], a[1], b[0], b[1]);
+        if (de < dEdge) dEdge = de;
+      }
+      // 본진 핀 비겹침이 최우선, 그 다음 경계 여유 (클러스터가 폴리곤 안에 잘 들어가도록)
+      var score = (overlapsHq ? -1000 : 0) + Math.min(dEdge, geo.r) * 2.5 + Math.min(dHq, Math.hypot(hwNeed, hhNeed) + 12) * 0.8;
+      if (!best || score > best.score) best = { x: cx, y: cy, score: score };
+    }
+    return best ? [best.x, best.y] : [geo.vc[0], geo.vc[1]];
   }
 
   /* ---------- 교전 클러스터 (SVG · 구역 폴리곤 clipPath 안에만 렌더) ---------- */
@@ -541,8 +358,11 @@
 
     var geo = zoneGeo[z.id];
     var m = clusterMetrics(geo.r);
-    var cx = geo.vc[0], cy = geo.vc[1];
     var rows = attackers.slice(0, m.maxRows);
+    var barsH = rows.length ? rows.length * m.rowH + (rows.length - 1) * m.rowGap : 0;
+    var totalH = m.clashF + (m.badgeH ? m.gap + m.badgeH : 0) + (rows.length ? m.gap + barsH : 0);
+    var ctr = clusterCenterFor(z, m, totalH);
+    var cx = ctr[0], cy = ctr[1];
 
     var g = svgEl('g', {
       'class': 'battle-cluster-svg' + (ui.selectedZone === z.id ? ' selected' : ''),
@@ -552,8 +372,6 @@
     if (focusHq) g.dataset.hq = focusHq;
     g.appendChild(svgEl('title', null, z.name + ' 교전 중! · ' + rows.map(function (a) { return G.SCHOOLS[a.schoolId].short + ' ' + a.pct + '%'; }).join(' / ')));
 
-    var barsH = rows.length ? rows.length * m.rowH + (rows.length - 1) * m.rowGap : 0;
-    var totalH = m.clashF + (m.badgeH ? m.gap + m.badgeH : 0) + (rows.length ? m.gap + barsH : 0);
     var y = cy - totalH / 2;
 
     // ⚔️ 칼 부딪힘
@@ -638,7 +456,6 @@
         title.textContent = z.name + ' · ' + (owner ? owner.name + ' 소유' : '빈 땅') +
           (G.isContestedZone(z.id) ? ' · ⚔️ 교전 중' : '') + (G.isShielded(st.shieldUntil) ? ' · 🛡 보호막' : '');
       }
-      applyLabelState(z);
     });
 
     var overlay = els.mapOverlay;
@@ -647,19 +464,25 @@
     layer.clusters.innerHTML = '';
     G.ZONES.forEach(function (z) {
       var st = state.zones[z.id];
+      // 본진 핀은 점령 전·교전 중·점령 후 항상 최상단 레이어에 표시
+      z.hqs.forEach(function (hid) { layer.dots.appendChild(makeHqDot(hid)); });
       if (G.isContestedZone(z.id)) {
         layer.clusters.appendChild(makeBattleClusterSvg(z));
-      } else {
-        z.hqs.forEach(function (hid) { layer.dots.appendChild(makeHqDot(hid)); });
-        if (z.hqs.length === 0 && st.owner) overlay.appendChild(makeLandBadge(z, st.owner));
+      } else if (z.hqs.length === 0 && st.owner) {
+        overlay.appendChild(makeLandBadge(z, st.owner));
       }
+    });
+    // 각 자치구 라벨의 기본 대상 구역도 교전 상태에 맞춰 갱신
+    Object.keys(guLabelEls).forEach(function (gu) {
+      var zid = guDefaultZoneId(gu);
+      if (zid) guLabelEls[gu].el.setAttribute('data-zone', zid);
     });
     syncZoneOutlines();
     updateBadgeStates();
   }
 
   /* =========================================================
-     바깥 대학 이름표 · 지시선 · 확대/이동
+     바깥 대학 이름표 · 확대/이동
      ========================================================= */
   function wideSide(u) {
     var x = u.pos[0], y = u.pos[1];
@@ -674,11 +497,9 @@
     return 'E';
   }
 
-  function highlightLeader(schoolId, on) {
-    var e = leaderEls[schoolId];
-    if (!e) return;
-    e.line.classList.toggle('hl', on);
-    e.halo.classList.toggle('hl', on);
+  function highlightHqDot(schoolId, on) {
+    var dot = layer.dots && layer.dots.querySelector('.hq-dot[data-school="' + schoolId + '"]');
+    if (dot) dot.classList.toggle('hl', on);
   }
 
   function buildBadges() {
@@ -693,18 +514,11 @@
       b.dataset.school = u.id;
       b.title = s.name + ' · 누르면 구역 상세';
       b.innerHTML = '<span class="ub-strip" style="background:' + s.color + '"></span><span class="ub-name">' + s.short + '</span>';
-      b.addEventListener('mouseenter', function () { highlightLeader(u.id, true); });
-      b.addEventListener('mouseleave', function () { highlightLeader(u.id, false); });
-      b.addEventListener('focus', function () { highlightLeader(u.id, true); });
-      b.addEventListener('blur', function () { highlightLeader(u.id, false); });
+      b.addEventListener('mouseenter', function () { highlightHqDot(u.id, true); });
+      b.addEventListener('mouseleave', function () { highlightHqDot(u.id, false); });
+      b.addEventListener('focus', function () { highlightHqDot(u.id, true); });
+      b.addEventListener('blur', function () { highlightHqDot(u.id, false); });
       uniBadges[u.id] = b;
-    });
-    G.SCHOOL_LIST.forEach(function (u) {
-      var halo = svgEl('line', { 'class': 'leader-halo' });
-      var line = svgEl('line', { 'class': 'leader-line' });
-      els.leaderSvg.appendChild(halo);
-      els.leaderSvg.appendChild(line);
-      leaderEls[u.id] = { halo: halo, line: line };
     });
   }
 
@@ -738,33 +552,6 @@
     el.style.height = (o.height != null ? o.height + 'px' : 'auto');
     el.style.right = (o.right != null ? o.right + 'px' : 'auto');
     el.style.bottom = (o.bottom != null ? o.bottom + 'px' : 'auto');
-  }
-
-  function updateLeaders() {
-    var prev = els.mapZoom.style.transform;
-    els.mapZoom.style.transform = 'none';
-    var zr = els.mapZoom.getBoundingClientRect();
-    G.SCHOOL_LIST.forEach(function (u) {
-      var btn = uniBadges[u.id];
-      var e = leaderEls[u.id];
-      if (!btn || !e) return;
-      if (btn.offsetParent === null) { e.line.style.display = 'none'; e.halo.style.display = 'none'; return; }
-      e.line.style.display = ''; e.halo.style.display = '';
-      var r = btn.getBoundingClientRect();
-      var left = r.left - zr.left, top = r.top - zr.top, right = left + r.width, bottom = top + r.height;
-      var dx = layout.inner.x + u.pos[0] / MAP.width * layout.inner.w;
-      var dy = layout.inner.y + u.pos[1] / MAP.height * layout.inner.h;
-      var ax, ay;
-      if (dy > bottom) { ay = bottom; ax = clamp(dx, left + 7, right - 7); }
-      else if (dy < top) { ay = top; ax = clamp(dx, left + 7, right - 7); }
-      else if (dx < left) { ax = left; ay = clamp(dy, top + 5, bottom - 5); }
-      else { ax = right; ay = clamp(dy, top + 5, bottom - 5); }
-      [e.halo, e.line].forEach(function (ln) {
-        ln.setAttribute('x1', ax.toFixed(1)); ln.setAttribute('y1', ay.toFixed(1));
-        ln.setAttribute('x2', dx.toFixed(1)); ln.setAttribute('y2', dy.toFixed(1));
-      });
-    });
-    els.mapZoom.style.transform = prev;
   }
 
   function layoutMap() {
@@ -830,24 +617,18 @@
     els.mapInner.style.top = inner.y + 'px';
     els.mapInner.style.width = inner.w + 'px';
     els.mapInner.style.height = inner.h + 'px';
-    els.leaderSvg.setAttribute('viewBox', '0 0 ' + cw + ' ' + ch);
-    els.leaderSvg.setAttribute('width', cw);
-    els.leaderSvg.setAttribute('height', ch);
     var zcW = els.zoomControls.offsetWidth || 40;
     els.zoomControls.style.left = Math.max(4, inner.x + inner.w - zcW - 8) + 'px';
     els.zoomControls.style.top = (inner.y + 8) + 'px';
 
     layout = { narrow: narrow, cw: cw, ch: ch, inner: inner, topH: topH, botH: botH, sideW: sideW };
 
-    updateLeaders();
     clampPan();
     applyTransform();
   }
 
   function applyTransform() {
     els.mapZoom.style.transform = 'translate(' + zoom.tx.toFixed(1) + 'px,' + zoom.ty.toFixed(1) + 'px) scale(' + zoom.scale.toFixed(3) + ')';
-    // 지시선은 확대해도 화면에서 일정한 두께로 얇게 유지
-    els.leaderSvg.style.setProperty('--inv', (1 / zoom.scale).toFixed(4));
     els.zoomLevel.textContent = Math.round(zoom.scale * 100) + '%';
     els.mapFrame.classList.toggle('zoomed', zoom.scale > 1.001);
   }
@@ -1104,9 +885,9 @@
       shieldChipHtml(st.shieldUntil) +
       '</div>';
 
-    // 같은 자치구에 생활권이 3개 이상이면 대학별 생활권 선택 칩
+    // 같은 자치구에 생활권이 2개 이상이면(9개 분할 구 전체) 대학별 생활권 선택 칩
     var guZones = G.GU_ZONES[z.gu] || [];
-    if (guZones.length >= 3) {
+    if (guZones.length >= 2) {
       html += '<div class="zb-sub">🏫 ' + z.gu + ' 생활권 선택 (' + guZones.length + '개)</div>' +
         '<div class="gu-chips">' + guZones.map(function (gid) {
           var gz = G.ZONE_MAP[gid];
@@ -1901,12 +1682,13 @@
       getZoom: function () { return { scale: zoom.scale, tx: zoom.tx, ty: zoom.ty }; },
       getLayout: function () { return layout; },
       getGeo: function () { return zoneGeo; },
-      getLabels: function () { return Object.keys(labelEls).map(function (id) { var L = labelEls[id]; return { id: id, text: L.el.textContent, calm: !!L.calm, contested: Object.keys(L.contestedByRows || {}).filter(function (k) { return !!L.contestedByRows[k]; }), hidden: L.el.classList.contains('hidden') }; }); },
+      getLabels: function () { return []; },
       getGuLabels: function () {
         return Object.keys(guLabelEls).map(function (gu) {
           var r = guLabelEls[gu];
           return {
-            gu: gu, promoted: !!r.promoted,
+            gu: gu,
+            zoneId: r.el.getAttribute('data-zone'),
             x: Number(r.el.getAttribute('x')), y: Number(r.el.getAttribute('y')),
             fs: Number(r.el.getAttribute('font-size')),
             hidden: r.el.classList.contains('hidden')

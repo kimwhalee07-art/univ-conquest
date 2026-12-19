@@ -27,7 +27,10 @@ def play_round(page, diff):
     page.wait_for_selector('.result-score', timeout=3000)
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    try:
+        b = p.chromium.launch()
+    except Exception:
+        b = p.chromium.launch(channel="chrome")
     # ---------- 데스크톱: 비로그인 3판 → 로그인 일괄 반영 ----------
     ctx = b.new_context(viewport={"width": 1440, "height": 900})
     page = ctx.new_page()
