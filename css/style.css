@@ -659,9 +659,12 @@ b{font-weight:700;}
 .odd-cell:hover{background:#FFF3CF;}
 .odd-cell.correct{background:#4FAE6B; color:#082A13;}
 .odd-cell.wrong{background:#D4503F; color:#FFFDF7;}
-.quiz-feedback{height:20px; text-align:center; font-size:13px; font-weight:700; margin-top:8px;}
+.quiz-feedback{min-height:22px; text-align:center; font-size:13px; font-weight:700; margin-top:10px; line-height:1.4;}
 .quiz-feedback.ok{color:var(--green);}
 .quiz-feedback.no{color:var(--red);}
+.quiz-next-wrap{margin-top:10px; display:flex; justify-content:center; min-height:46px;}
+.quiz-next-btn{width:100%; max-width:280px; min-height:46px; font-size:16px; letter-spacing:.5px;}
+.opt-btn:disabled{cursor:default;}
 .result-wrap{text-align:center; padding:4px 0 2px;}
 .result-score{font-family:'Press Start 2P',monospace; font-size:34px; color:var(--yellow); text-shadow:3px 3px 0 rgba(43,37,32,.28); margin:6px 0 2px;}
 .result-label{font-size:12px; color:var(--muted);}

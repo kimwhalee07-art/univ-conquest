@@ -16,14 +16,30 @@ FIXED_ROUND = """
 })();
 """
 
-def play_round(page, diff):
+def play_round(page, diff, check_manual=False):
     page.wait_for_selector('.diff-card[data-diff="%s"]' % diff, timeout=3000)
     page.click('.diff-card[data-diff="%s"]' % diff)
     page.wait_for_selector('.quiz-q', timeout=7000)
     for i in range(3):
         page.wait_for_selector('.opt-btn, .odd-cell', timeout=4000)
+        if check_manual and i == 0:
+            page.wait_for_timeout(1200)
+            t1_before = float(page.inner_text('#qTimerNum'))
+        if check_manual and i == 1:
+            t2_start = float(page.inner_text('#qTimerNum'))
+            ok("per-question 10s timer resets on Q2", t2_start > t1_before and t2_start >= 9.0, f"q1={t1_before} -> q2={t2_start}")
         page.locator('.opt-btn, .odd-cell').nth(1).click()
-        page.wait_for_timeout(230)
+        page.wait_for_selector('#quizNextBtn', timeout=2000)
+        if check_manual and i == 0:
+            nxt_txt = page.inner_text('#quizNextBtn')
+            page.wait_for_timeout(650)
+            still_waiting = page.locator('#quizNextBtn').count() == 1 and page.locator('.result-score').count() == 0
+            ok("no auto-advance after answer; [다음 문제] button waits", still_waiting and "다음 문제" in nxt_txt, nxt_txt)
+        if check_manual and i == 2:
+            nxt_txt3 = page.inner_text('#quizNextBtn')
+            ok("Q3 shows [결과 보기] button", "결과 보기" in nxt_txt3, nxt_txt3)
+        page.click('#quizNextBtn')
+        page.wait_for_timeout(120)
     page.wait_for_selector('.result-score', timeout=3000)
 
 with sync_playwright() as p:
@@ -43,10 +59,10 @@ with sync_playwright() as p:
     page.wait_for_timeout(600)
     page.evaluate(FIXED_ROUND)
 
-    # 1판
+    # 1판 (문제당 10초 리셋 · 수동 [다음 문제]/[결과 보기] 검증 포함)
     page.click("#quizBtn")
     page.wait_for_timeout(300)
-    play_round(page, "easy")
+    play_round(page, "easy", check_manual=True)
     txt = page.inner_text(".result-score")
     ok("trial round1 result +30P", "+30P" in txt, txt)
     ok("trial round1 pending 30", page.evaluate("UnivGame.getState().user.pendingPoints") == 30)
@@ -152,10 +168,26 @@ with sync_playwright() as p:
     ok("mobile tap on clash cluster opens sheet", page.evaluate("document.getElementById('zonePanel').classList.contains('open')"), page.inner_text("#zonePanelTitle"))
     page.evaluate("document.getElementById('zonePanelClose').click()")
     page.wait_for_timeout(300)
-    # 모바일 하단 고정 문제풀기
+    # 모바일 하단 고정 문제풀기 + 실제 10초 시간 초과 대기 검증
     page.click("#quizBtnMobile")
     page.wait_for_timeout(400)
     ok("mobile quiz modal opens", page.locator(".diff-card").count() == 3)
+    page.click('.diff-card[data-diff="easy"]')
+    page.wait_for_selector('.quiz-q', timeout=7000)
+    # 10초 시간 초과까지 대기 → 오답·정답표시·[다음 문제] 대기(자동 넘김 X)
+    page.wait_for_selector('#quizNextBtn', timeout=13000)
+    fb_to = page.inner_text('#quizFeedback')
+    nxt_to = page.inner_text('#quizNextBtn')
+    page.wait_for_timeout(700)
+    still_to = page.locator('#quizNextBtn').count() == 1 and page.locator('.opt-btn.correct').count() == 1
+    ok("mobile 10s timeout shows 시간 초과 + correct answer + waits for [다음 문제]",
+       still_to and "시간 초과" in fb_to and "다음 문제" in nxt_to, f"{fb_to} / {nxt_to}")
+    page.click('#quizNextBtn')
+    page.wait_for_timeout(150)
+    t_after_to = float(page.inner_text('#qTimerNum'))
+    ok("mobile Q2 timer resets to ~10.0 after timeout next", t_after_to >= 9.0, t_after_to)
+    page.evaluate("UnivApp.closeModal()")
+    page.wait_for_timeout(200)
     ok("mobile no horizontal overflow", page.evaluate("document.documentElement.scrollWidth === document.documentElement.clientWidth"))
     ok("mobile console errors 0", len(errs2) == 0, errs2[:3])
     ctx.close()

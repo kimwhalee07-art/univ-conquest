@@ -187,7 +187,7 @@ window.UnivGame = (function () {
     s.billboard = [
       { text: '🚨 속보! 고려대가 성신여대 본진을 점령했습니다! (+10점)', cls: 'bb-alert', at: now - 8 * 60000 },
       { text: '⚔️ 연세대, 안암·고려권 본진에 620P 대형 공세!', cls: '', at: now - 12 * 60000 },
-      { text: '🎓 10초 3문제로 점수를 따서 우리 학교 깃발을 꽂아라!', cls: '', at: now - 60 * 60000 }
+      { text: '🎓 문제당 10초 · 3문제로 점수를 따서 우리 학교 깃발을 꽂아라!', cls: '', at: now - 60 * 60000 }
     ];
     s.feed = [
       { html: badgeHtml('korea') + '고려대가 성신여대 본진을 점령했다! <b>+10점</b>', cls: 'cap', at: now - 8 * 60000 },

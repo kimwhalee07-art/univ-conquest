@@ -1368,7 +1368,7 @@
       return;
     }
     if (u.balance <= 0) {
-      toast('보유 포인트가 없어요! 10초 3문제를 풀고 오세요 ⚔️', 'info');
+      toast('보유 포인트가 없어요! 문제당 10초 · 3문제를 풀고 오세요 ⚔️', 'info');
       openQuizModal();
       return;
     }
@@ -1580,7 +1580,7 @@
       $('quizGoClose').addEventListener('click', closeModal);
       return;
     }
-    els.modalTitle.textContent = '⚔️ 문제 풀기 — 10초 3문제';
+    els.modalTitle.textContent = '⚔️ 문제 풀기 — 문제당 10초 · 3문제';
     els.modalBody.innerHTML = '<div id="quizStage"></div>';
     els.modal.classList.add('wide');
     openLayer();

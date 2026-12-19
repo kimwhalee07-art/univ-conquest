@@ -1,8 +1,9 @@
 /* =========================================================
-   대학점령 10초 3문제 엔진 (UI 포함)
+   대학점령 문제당 10초 · 3문제 엔진 (UI 포함)
    - 난이도 1회 선택(상 30 / 중 20 / 하 10점)
-   - 3·2·1 카운트다운(3초) → 10초 타이머 3문제
-   - 장르 혼합(암산·뇌지컬·맞춤법·상식)
+   - 3·2·1 카운트다운(3초) → 문제당 10초 타이머 · 3문제
+   - 보기 선택 또는 시간 초과 시 피드백 표시 후 [다음 문제]/[결과 보기] 클릭으로 이동
+   - 장르 혼합(암산·수열/논리·어문·상식)
    ========================================================= */
 window.UnivQuiz = (function () {
   'use strict';
@@ -52,8 +53,8 @@ window.UnivQuiz = (function () {
       '<span class="dc-ico">🌱</span><span class="dc-name">하</span><span class="dc-pt">10점</span>' +
       '<span class="dc-desc">한 문제<br>맞힐 때마다</span></button>' +
       '</div>' +
-      '<div class="quiz-note">⚔️ [난이도 선택] → 3·2·1 카운트다운 → <b>10초 안에 3문제</b>!<br>' +
-      '암산 · 뇌지컬 퍼즐 · 맞춤법 · 상식이 섞여 나와요.<br>점수를 따면 지도를 눌러 공격·방어에 쓸 수 있어요.</div>';
+      '<div class="quiz-note">⚔️ [난이도 선택] → 3·2·1 카운트다운 → <b>문제당 10초 · 3문제</b>!<br>' +
+      '암산 · 수열/논리 · 어문 규정 · 심화 상식이 섞여 나와요.<br>정답 확인 후 [다음 문제]를 누르면 다음 10초가 시작됩니다.</div>';
 
     container.querySelectorAll('.diff-card').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -76,7 +77,7 @@ window.UnivQuiz = (function () {
           '<div class="countdown-wrap">' +
           '<div class="countdown-label">' + DIFF[diffKey].icon + ' ' + DIFF[diffKey].name + ' 난이도 · 3문제</div>' +
           '<div class="countdown-num" id="cdNum">' + n + '</div>' +
-          '<div class="countdown-label">10초 타이머 · 준비하세요!</div>' +
+          '<div class="countdown-label">문제당 10초 타이머 · 준비하세요!</div>' +
           '</div>';
         n--;
         later(countTick, 1000);
@@ -89,25 +90,29 @@ window.UnivQuiz = (function () {
 
   function startQuestions(container, opts, round) {
     var diff = DIFF[round.diff];
-    var TOTAL_MS = 10000;
+    var QUESTION_MS = 10000;
     var qi = 0;
     var answers = [];
     var locked = false;
     var finished = false;
-    var deadline = performance.now() + TOTAL_MS;
+    var deadline = 0;
+
+    function stopRaf() {
+      if (raf) { cancelAnimationFrame(raf); raf = null; }
+    }
 
     function frame() {
-      if (finished || !alive) return;
+      if (locked || finished || !alive) return;
       var left = deadline - performance.now();
       var fill = document.getElementById('qTimerFill');
       var num = document.getElementById('qTimerNum');
       if (fill) {
-        var pct = Math.max(0, Math.min(100, left / TOTAL_MS * 100));
+        var pct = Math.max(0, Math.min(100, left / QUESTION_MS * 100));
         fill.style.width = pct + '%';
         fill.classList.toggle('warn', left < 3500);
       }
       if (num) num.textContent = Math.max(0, left / 1000).toFixed(1);
-      if (left <= 0) { finish(); return; }
+      if (left <= 0) { onTimeout(); return; }
       raf = requestAnimationFrame(frame);
     }
 
@@ -119,7 +124,24 @@ window.UnivQuiz = (function () {
       return h;
     }
 
+    function showNextBtn() {
+      var wrap = document.getElementById('quizNextWrap');
+      if (!wrap) return;
+      var label = qi < 2 ? '다음 문제 →' : '결과 보기 →';
+      wrap.innerHTML = '<button type="button" class="pbtn primary quiz-next-btn" id="quizNextBtn">' + label + '</button>';
+      var nextBtn = document.getElementById('quizNextBtn');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+          if (finished || !alive) return;
+          qi++;
+          if (qi >= 3) finish();
+          else renderQuestion();
+        });
+      }
+    }
+
     function renderQuestion() {
+      stopRaf();
       var q = round.questions[qi];
       locked = false;
       var body = '';
@@ -173,16 +195,43 @@ window.UnivQuiz = (function () {
         '<div class="quiz-timer-num" id="qTimerNum">10.0</div>' +
         '</div>' +
         body +
-        '<div class="quiz-feedback" id="quizFeedback"></div>';
+        '<div class="quiz-feedback" id="quizFeedback"></div>' +
+        '<div class="quiz-next-wrap" id="quizNextWrap"></div>';
 
       container.querySelectorAll('.opt-btn, .odd-cell').forEach(function (btn) {
         btn.addEventListener('click', function () { answer(parseInt(btn.dataset.idx, 10), btn); });
       });
+
+      // 문제가 화면에 뜨는 순간부터 새 10초 타이머 시작
+      deadline = performance.now() + QUESTION_MS;
+      raf = requestAnimationFrame(frame);
+    }
+
+    function onTimeout() {
+      if (locked || finished || !alive) return;
+      locked = true;
+      stopRaf();
+      var q = round.questions[qi];
+      answers.push({ q: q, correct: false, chosen: -1, timeout: true });
+      var nodes = container.querySelectorAll('.opt-btn, .odd-cell');
+      nodes.forEach(function (n) {
+        var ni = parseInt(n.dataset.idx, 10);
+        if (ni === q.answer) n.classList.add('correct');
+        else n.classList.add('dim');
+        n.disabled = true;
+      });
+      var fb = document.getElementById('quizFeedback');
+      if (fb) {
+        fb.textContent = '⏰ 시간 초과! ' + (q.tip || ('정답은 ' + q.options[q.answer]));
+        fb.className = 'quiz-feedback no';
+      }
+      showNextBtn();
     }
 
     function answer(idx, btn) {
       if (locked || finished || !alive) return;
       locked = true;
+      stopRaf();
       var q = round.questions[qi];
       var ok = idx === q.answer;
       answers.push({ q: q, correct: ok, chosen: idx });
@@ -192,18 +241,16 @@ window.UnivQuiz = (function () {
         if (ni === q.answer) n.classList.add('correct');
         else if (n === btn) n.classList.add('wrong');
         else n.classList.add('dim');
+        n.disabled = true;
       });
       var fb = document.getElementById('quizFeedback');
       if (fb) {
-        fb.textContent = ok ? '⭕ 정답! +' + diff.points + 'P' : '❌ 땡! ' + (q.tip || ('정답은 ' + q.options[q.answer]));
+        fb.textContent = ok
+          ? ('⭕ 정답! +' + diff.points + 'P' + (q.tip ? ' · ' + q.tip : ''))
+          : ('❌ 땡! ' + (q.tip || ('정답은 ' + q.options[q.answer])));
         fb.className = 'quiz-feedback ' + (ok ? 'ok' : 'no');
       }
-      later(function () {
-        if (finished || !alive) return;
-        qi++;
-        if (qi >= 3) finish();
-        else renderQuestion();
-      }, ok ? 150 : 420);
+      showNextBtn();
     }
 
     function finish() {
@@ -220,7 +267,6 @@ window.UnivQuiz = (function () {
     }
 
     renderQuestion();
-    raf = requestAnimationFrame(frame);
   }
 
   function renderResult(container, opts, round, answers, points, correct, res) {

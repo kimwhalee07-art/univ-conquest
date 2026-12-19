@@ -134,15 +134,18 @@ with sync_playwright() as p:
     ok("10s timer running on question screen", float(timer_txt) <= 10.0 and float(timer_txt) > 0, timer_txt)
     ok("quiz progress 3 bars", page.locator(".quiz-progress i").count() == 3)
     shot(page, "live_final_desktop_quiz_question")
-    # 3문제 진행 후 결과
-    for _ in range(3):
-        try:
-            page.wait_for_selector(".opt-btn, .odd-cell", timeout=3000)
-            page.locator(".opt-btn, .odd-cell").first.click()
-            page.wait_for_timeout(560)
-        except Exception:
-            break
-    page.wait_for_timeout(500)
+    # 3문제 진행 ([다음 문제] / [결과 보기] 수동 클릭) 후 결과
+    for qi in range(3):
+        page.wait_for_selector(".opt-btn, .odd-cell", timeout=3000)
+        page.locator(".opt-btn, .odd-cell").first.click()
+        page.wait_for_selector("#quizNextBtn", timeout=2000)
+        if qi == 0:
+            ok("desktop answer shows [다음 문제] button", "다음 문제" in page.inner_text("#quizNextBtn"), page.inner_text("#quizNextBtn"))
+        elif qi == 2:
+            ok("desktop Q3 shows [결과 보기] button", "결과 보기" in page.inner_text("#quizNextBtn"), page.inner_text("#quizNextBtn"))
+        page.click("#quizNextBtn")
+        page.wait_for_timeout(180)
+    page.wait_for_timeout(300)
     shot(page, "live_final_desktop_quiz_result")
     ok("quiz result shown", page.locator(".result-score").count() == 1)
     page.evaluate("UnivApp.closeModal()")
@@ -230,14 +233,13 @@ with sync_playwright() as p:
     page.wait_for_selector(".quiz-q", timeout=6000)
     page.wait_for_timeout(300)
     shot(page, "live_final_mobile_quiz_question")
-    for _ in range(3):
-        try:
-            page.wait_for_selector(".opt-btn, .odd-cell", timeout=3000)
-            page.locator(".opt-btn, .odd-cell").first.click()
-            page.wait_for_timeout(560)
-        except Exception:
-            break
-    page.wait_for_timeout(400)
+    for qi in range(3):
+        page.wait_for_selector(".opt-btn, .odd-cell", timeout=3000)
+        page.locator(".opt-btn, .odd-cell").first.click()
+        page.wait_for_selector("#quizNextBtn", timeout=2000)
+        page.click("#quizNextBtn")
+        page.wait_for_timeout(180)
+    page.wait_for_timeout(300)
     shot(page, "live_final_mobile_quiz_result")
     ok("mobile console errors still 0", len(logs2) == 0, logs2[:3])
     ctx.close()
