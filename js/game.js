@@ -132,7 +132,7 @@ window.UnivGame = (function () {
     };
 
     ZONES.forEach(function (z) {
-      s.zones[z.id] = { owner: null, shieldUntil: null, gauges: {} };
+      s.zones[z.id] = { owner: null, shieldUntil: null, gauges: {}, target: RULES.EMPTY_TARGET, captures: 0 };
     });
     HQ_LIST.forEach(function (h) {
       s.hqs[h.id] = { owner: h.schoolId, originalOwner: h.schoolId, shieldUntil: null, gauges: {} };
@@ -151,8 +151,14 @@ window.UnivGame = (function () {
     s.schools.korea.hqStolen = 1; // 성신여대 본진 점령(시드)
 
     // ---- 8개 구역: 이미 점령·교전 중인 샘플 상태 ----
-    function setZone(id, owner, shieldMin, gauges) {
-      s.zones[id] = { owner: owner, shieldUntil: shieldMin ? now + shieldMin * 60000 : null, gauges: gauges || {} };
+    function setZone(id, owner, shieldMin, gauges, target, captures) {
+      s.zones[id] = {
+        owner: owner,
+        shieldUntil: shieldMin ? now + shieldMin * 60000 : null,
+        gauges: gauges || {},
+        target: target || (owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET),
+        captures: captures != null ? captures : (owner ? 1 : 0)
+      };
     }
     function setHq(id, owner, shieldMin, gauges) {
       var h = s.hqs[id];
@@ -214,6 +220,16 @@ window.UnivGame = (function () {
           state = parsed;
           state.user = Object.assign(defaultUser(), state.user || {});
           state.user.daily = Object.assign({ date: kstDate(), roundsUsed: 0, saved: 0 }, state.user.daily || {});
+          // 구역별 동적 목표(target)·점령 횟수(captures) 누락 보정
+          ZONES.forEach(function (z) {
+            var zs = state.zones[z.id];
+            if (!zs) {
+              state.zones[z.id] = { owner: null, shieldUntil: null, gauges: {}, target: RULES.EMPTY_TARGET, captures: 0 };
+            } else {
+              if (!zs.target) zs.target = zs.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET;
+              if (zs.captures == null) zs.captures = zs.owner ? 1 : 0;
+            }
+          });
           ensureDaily();
           return state;
         }
@@ -246,7 +262,15 @@ window.UnivGame = (function () {
   function isShielded(until) { return !!until && until > Date.now(); }
   function zoneShieldLeft(zoneId) { var z = state.zones[zoneId]; return z && isShielded(z.shieldUntil) ? z.shieldUntil - Date.now() : 0; }
   function hqShieldLeft(hqId) { var h = state.hqs[hqId]; return h && isShielded(h.shieldUntil) ? h.shieldUntil - Date.now() : 0; }
-  function landTarget(zoneId) { var z = state.zones[zoneId]; return z.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET; }
+  function nextLandTarget(curTarget, wasOwned) {
+    if (!wasOwned) return RULES.OWNED_TARGET;
+    return Math.floor((curTarget * 1.5) / 10) * 10;
+  }
+  function landTarget(zoneId) {
+    var z = state.zones[zoneId];
+    if (!z) return RULES.EMPTY_TARGET;
+    return z.target || (z.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET);
+  }
   function hqTargetFor(hq, schoolId) {
     if (hq.owner !== hq.originalOwner && schoolId === hq.originalOwner) return RULES.RECAPTURE_TARGET;
     return RULES.HQ_TARGET;
@@ -268,7 +292,7 @@ window.UnivGame = (function () {
       if (sid === owner) return;
       var v = obj.gauges[sid] || 0;
       if (v <= 0) return;
-      var target = type === 'land' ? (obj.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET) : hqTargetFor(obj, sid);
+      var target = type === 'land' ? landTarget(id) : hqTargetFor(obj, sid);
       out.push({ schoolId: sid, value: v, target: target, pct: Math.min(100, Math.round(v / target * 100)) });
     });
     out.sort(function (a, b) { return b.value - a.value; });
@@ -441,21 +465,24 @@ window.UnivGame = (function () {
   function captureLand(zoneId, sid) {
     var z = state.zones[zoneId];
     var prev = z.owner;
+    var curTarget = landTarget(zoneId);
     var now = Date.now();
     z.owner = sid;
     z.shieldUntil = now + RULES.SHIELD_MS;
     z.gauges = {};
+    z.captures = (z.captures || 0) + 1;
+    z.target = nextLandTarget(curTarget, !!prev);
     var pts = prev ? RULES.RANK_OWNED : RULES.RANK_EMPTY;
     state.schools[sid].rankPoints += pts;
     var zoneName = ZONE_MAP[zoneId].name;
     var msg = prev
-      ? badgeHtml(sid) + SCHOOLS[sid].name + '가 ' + SCHOOLS[prev].name + '의 <b>' + zoneName + '</b>을(를) 뺏었다! <b>+' + pts + '점</b>'
-      : badgeHtml(sid) + SCHOOLS[sid].name + '가 <b>' + zoneName + '</b>을(를) 점령했다! <b>+' + pts + '점</b>';
+      ? badgeHtml(sid) + SCHOOLS[sid].name + '가 ' + SCHOOLS[prev].name + '의 <b>' + zoneName + '</b>을(를) 뺏었다! <b>+' + pts + '점</b> (다음 목표 ' + z.target.toLocaleString() + 'P)'
+      : badgeHtml(sid) + SCHOOLS[sid].name + '가 <b>' + zoneName + '</b>을(를) 점령했다! <b>+' + pts + '점</b> (다음 목표 ' + z.target.toLocaleString() + 'P)';
     pushFeed(msg, 'cap');
-    pendingEvents.push({ type: 'capture', target: 'land', zoneId: zoneId, schoolId: sid, prevOwner: prev, points: pts, at: now });
+    pendingEvents.push({ type: 'capture', target: 'land', zoneId: zoneId, schoolId: sid, prevOwner: prev, points: pts, nextTarget: z.target, at: now });
     checkDominion();
     persist();
-    return { points: pts, prevOwner: prev };
+    return { points: pts, prevOwner: prev, nextTarget: z.target };
   }
 
   function captureHq(hqId, sid) {
@@ -511,8 +538,8 @@ window.UnivGame = (function () {
     if (v.owner === mySchool) return { ok: false, message: '이미 우리 학교 땅이에요. 방어 포인트를 넣어 지키세요!' };
     if (isShielded(v.obj.shieldUntil)) return { ok: false, message: '🛡️ 보호막이 켜져 있어요. ' + formatDuring(v.obj.shieldUntil - Date.now()) + ' 뒤에 공격할 수 있어요.' };
 
-    var target = ref.type === 'land' ? (v.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET) : hqTargetFor(v.obj, mySchool);
-    u.balance -= amount;
+    var target = ref.type === 'land' ? landTarget(ref.id) : hqTargetFor(v.obj, mySchool);
+    u.balance = Math.max(0, u.balance - amount);
     v.obj.gauges[mySchool] = (v.obj.gauges[mySchool] || 0) + amount;
     var gauge = v.obj.gauges[mySchool];
     var result = { ok: true, captured: false, amount: amount, gauge: gauge, target: target, balance: u.balance };
@@ -552,7 +579,7 @@ window.UnivGame = (function () {
     var attackers = gaugeList(ref.type, ref.id);
     if (!attackers.length) return { ok: false, message: '지금 공격 중인 학교가 없어요. 방어할 게 없습니다.' };
 
-    u.balance -= amount;
+    u.balance = Math.max(0, u.balance - amount);
     var left = amount;
     var blocked = [];
     for (var i = 0; i < attackers.length && left > 0; i++) {
@@ -579,7 +606,7 @@ window.UnivGame = (function () {
       var n = state.season.id + 1;
       var now = Date.now();
       state.season = { id: n, startedAt: now, dominionAt: null, endsAt: null };
-      Object.keys(state.zones).forEach(function (zid) { state.zones[zid] = { owner: null, shieldUntil: null, gauges: {} }; });
+      Object.keys(state.zones).forEach(function (zid) { state.zones[zid] = { owner: null, shieldUntil: null, gauges: {}, target: RULES.EMPTY_TARGET, captures: 0 }; });
       Object.keys(state.hqs).forEach(function (hid) { state.hqs[hid] = { owner: state.hqs[hid].originalOwner, originalOwner: state.hqs[hid].originalOwner, shieldUntil: null, gauges: {} }; });
       Object.keys(state.schools).forEach(function (sid) { state.schools[sid] = { rankPoints: 0, hqStolen: 0 }; });
       pushBillboard('🔁 시즌 ' + n + ' 시작! 모든 땅이 초기화되었습니다!', 'bb-alert');
@@ -620,6 +647,7 @@ window.UnivGame = (function () {
     zoneShieldLeft: zoneShieldLeft,
     hqShieldLeft: hqShieldLeft,
     landTarget: landTarget,
+    nextLandTarget: nextLandTarget,
     hqTargetFor: hqTargetFor,
     hqHp: hqHp,
     gaugeList: gaugeList,

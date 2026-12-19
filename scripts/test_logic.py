@@ -99,23 +99,53 @@ async () => {
   let a3 = G.attack({ type: 'land', id: 'gangnam' }, 10);
   ok('shield blocks other school attack', a3.ok === false && /보호막/.test(a3.message), a3.message);
 
-  // 6) 소유된 일반 땅 뺏기: 광진구(건국대 땅, 세종 160 게이지) → 연세가 독립 게이지 200을 채우면 점령 +3, 모든 게이지 초기화
+  // 6) 소유된 일반 땅 뺏기 + 점령 필요 포인트 1.5배(일의 자리 버림) 누적 검증: 100→200→300→450→670→1000
   s = G.getState();
   s.schools.yonsei.rankPoints = 17; s.user.mySchool = 'yonsei'; s.user.balance = 500;
   let b0 = G.attack({ type: 'land', id: 'gwangjin' }, 150);
-  ok('steal partial 150/200 (독립 게이지)', b0.ok && !b0.captured && b0.gauge === 150 && G.getState().zones['gwangjin'].owner === 'konkuk', b0);
+  ok('steal partial 150/200 (독립 게이지 · 잔액 즉시 차감)', b0.ok && !b0.captured && b0.gauge === 150 && G.getState().user.balance === 350 && G.getState().zones['gwangjin'].owner === 'konkuk', b0);
   let b1 = G.attack({ type: 'land', id: 'gwangjin' }, 50);
-  ok('steal owned land +3', b1.ok && b1.captured && G.getState().zones['gwangjin'].owner === 'yonsei' && G.getState().schools.yonsei.rankPoints === 20, b1.capture);
+  ok('steal owned land +3 & next target 300', b1.ok && b1.captured && G.getState().zones['gwangjin'].owner === 'yonsei' && G.getState().schools.yonsei.rankPoints === 20 && G.landTarget('gwangjin') === 300, { target: G.landTarget('gwangjin'), cap: b1.capture });
   ok('other gauge reset on capture', Object.keys(G.getState().zones['gwangjin'].gauges).length === 0);
+
+  // 6b) 100 → 200 → 300 → 450 → 670 → 1000 연쇄 점령 산식 전수 검증
+  const seqTargets = [G.landTarget('songpa')]; // 빈 땅 100
+  const attackers = ['yonsei', 'korea', 'snu', 'skku', 'cau'];
+  for (let idx = 0; idx < attackers.length; idx++) {
+    const need = G.landTarget('songpa');
+    G.getState().zones['songpa'].shieldUntil = null;
+    G.getState().user.mySchool = attackers[idx];
+    G.getState().user.balance = need + 50;
+    const r = G.attack({ type: 'land', id: 'songpa' }, need);
+    if (!r.ok || !r.captured || G.getState().user.balance !== 50) break;
+    seqTargets.push(G.landTarget('songpa'));
+  }
+  ok('land target 1.5x floor10 progression 100->200->300->450->670->1000',
+     JSON.stringify(seqTargets) === JSON.stringify([100, 200, 300, 450, 670, 1000]), seqTargets);
+
+  // 6c) 저축 포인트 일부/전액/부족 차감 & localStorage 즉시 반영 검증
+  s = G.getState();
+  s.zones['gangdong'].owner = null; s.zones['gangdong'].gauges = {}; s.zones['gangdong'].shieldUntil = null; s.zones['gangdong'].target = 100;
+  s.user.mySchool = 'yonsei'; s.user.balance = 100;
+  const pPart = G.attack({ type: 'land', id: 'gangdong' }, 30);
+  const persistedAfter30 = JSON.parse(localStorage.getItem('univ_conquest_state_v5')).user.balance;
+  ok('partial attack 30P deducts balance 100->70 & persists', pPart.ok && s.user.balance === 70 && persistedAfter30 === 70 && s.zones['gangdong'].gauges.yonsei === 30, { bal: s.user.balance, persisted: persistedAfter30 });
+  const pOver = G.attack({ type: 'land', id: 'gangdong' }, 80);
+  ok('insufficient balance (80 > 70) blocked with no deduction', !pOver.ok && s.user.balance === 70, pOver.message);
+  const pAll = G.attack({ type: 'land', id: 'gangdong' }, 70);
+  ok('full spend remaining 70P -> balance 0 & captures', pAll.ok && pAll.captured && s.user.balance === 0 && G.landTarget('gangdong') === 200, { bal: s.user.balance, target: G.landTarget('gangdong') });
+  const pZero = G.attack({ type: 'land', id: 'seocho' }, 10);
+  ok('zero balance blocked', !pZero.ok && s.user.balance === 0, pZero.message);
 
   // 7) 본진 점령 2000 (+10 + 전광판) → 재탈환 300 (HP 2000 회복)
   s = G.getState();
   s.user.mySchool = 'yonsei'; s.user.balance = 5000;
+  const rpHqBefore = s.schools.yonsei.rankPoints;
   const bbBefore = G.getState().billboard.length;
   let h0 = G.attack({ type: 'hq', id: 'hq-sungshin' }, 1500);
   ok('hq partial 1500/2000', h0.ok && !h0.captured && h0.gauge === 1500 && G.getState().hqs['hq-sungshin'].owner === 'korea', h0);
   let h1 = G.attack({ type: 'hq', id: 'hq-sungshin' }, 500);
-  ok('hq steal 2000 +10', h1.ok && h1.captured && G.getState().hqs['hq-sungshin'].owner === 'yonsei' && G.getState().schools.yonsei.rankPoints === 30 && G.getState().billboard.length > bbBefore, h1.capture);
+  ok('hq steal 2000 +10', h1.ok && h1.captured && G.getState().hqs['hq-sungshin'].owner === 'yonsei' && G.getState().schools.yonsei.rankPoints === rpHqBefore + 10 && G.getState().billboard.length > bbBefore, h1.capture);
   ok('billboard mentions 본진', /본진/.test(G.getState().billboard[0].text), G.getState().billboard[0].text);
   ok('hq stolen gauges reset & shield', Object.keys(G.getState().hqs['hq-sungshin'].gauges).length === 0 && G.hqShieldLeft('hq-sungshin') > 0);
   // 재탈환은 원래 주인(성신여대)만 300
@@ -149,13 +179,13 @@ async () => {
   // 10) 전 구역 점령 → 72시간 카운트다운, 종료 시 시즌 리셋
   s = G.getState();
   Object.keys(s.zones).forEach(zid => { if (zid !== 'gangnam') { s.zones[zid].owner = 'korea'; s.zones[zid].shieldUntil = null; } });
-  s.zones.gangnam.owner = null; s.zones.gangnam.gauges = {}; s.zones.gangnam.shieldUntil = null;
+  s.zones.gangnam.owner = null; s.zones.gangnam.gauges = {}; s.zones.gangnam.shieldUntil = null; s.zones.gangnam.target = 100;
   s.user.mySchool = 'yonsei'; s.user.balance = 200;
   let fin = G.attack({ type: 'land', id: 'gangnam' }, 100);
   ok('all captured -> dominion 72h', fin.ok && fin.captured && G.getState().season.dominionAt && G.getState().season.endsAt - G.getState().season.dominionAt === 72 * 3600 * 1000, G.getState().season);
   G.getState().season.endsAt = Date.now() - 10;
   let t = G.seasonTick();
-  ok('season reset', t === true && G.getState().season.id === 2 && Object.values(G.getState().zones).every(z => z.owner === null) && G.getState().hqs['hq-sungshin'].owner === 'sungshin');
+  ok('season reset restores zones & targets to 100', t === true && G.getState().season.id === 2 && Object.values(G.getState().zones).every(z => z.owner === null && z.target === 100) && G.getState().hqs['hq-sungshin'].owner === 'sungshin');
 
   // 11) 문제 은행: 고난도 4지선다 · 라운드 3문제 / 풀 규모
   const pools = window.QuizBank.pools;

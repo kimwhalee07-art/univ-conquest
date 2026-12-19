@@ -66,114 +66,111 @@ window.QuizBank = (function () {
   function makeArith(diff) {
     var a, b, c, d, ans, prompt, traps = [], suffix = '';
     if (diff === 'easy') {
-      // 하(10P): 기존 중~상 수준 (복합 2단계 연산 · 두 자리 곱셈 · 퍼센트)
+      // 하(10P): 10초 안에 집중하면 풀리는 2단계 암산 · 기본 퍼센트
       var t = rint(1, 4);
       if (t === 1) {
-        a = rint(16, 38); b = rint(6, 9); c = rint(17, 68);
+        a = rint(12, 26); b = rint(4, 8); c = rint(12, 45);
         ans = a * b + c;
         prompt = '(' + a + ' × ' + b + ') + ' + c + ' = ?';
         traps = [a * b - c, (a + 1) * b + c, a * b + c + 10, a * b + c - 10];
       } else if (t === 2) {
-        a = rint(13, 24); b = rint(12, 19);
+        a = rint(11, 18); b = rint(11, 15);
         ans = a * b;
         prompt = a + ' × ' + b + ' = ?';
         traps = [ans + 10, ans - 10, ans + a, ans - b, ans + 20];
       } else if (t === 3) {
-        d = rint(6, 12); b = rint(14, 34); c = rint(18, 59);
+        d = rint(4, 9); b = rint(11, 24); c = rint(12, 39);
         a = d * b;
         ans = b + c;
         prompt = a + ' ÷ ' + d + ' + ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 4];
       } else {
-        var p = pick([15, 25, 35, 45, 65]);
-        var base = pick([120, 160, 240, 280, 320, 360, 440]);
+        var p = pick([15, 20, 25, 30, 40]);
+        var base = pick([80, 120, 160, 200, 240, 280]);
         ans = Math.round(base * p / 100);
         prompt = fmt(base) + '의 ' + p + '% = ?';
         traps = [ans + 10, ans - 10, Math.round(base * (p + 5) / 100), Math.round(base * (p - 5) / 100)];
       }
     } else if (diff === 'mid') {
-      // 중(20P): 큰 수 복합 사칙연산 · 두 자리 나눗셈 결합 · 퍼센트 역산
+      // 중(20P): 10초 안에 아슬아슬한 복합 사칙연산 · 나눗셈 결합 · 퍼센트 역산
       var t2 = rint(1, 4);
       if (t2 === 1) {
-        a = rint(21, 39); b = rint(13, 19); c = rint(85, 210);
+        a = rint(14, 26); b = rint(11, 15); c = rint(45, 130);
+        while (a * b - c < 30) a += 3;
         ans = a * b - c;
         prompt = '(' + a + ' × ' + b + ') − ' + c + ' = ?';
-        traps = [ans + 10, ans - 10, ans + 20, ans - 20, a * b - c + 2, a * b - c - 2];
+        traps = [ans + 10, ans - 10, ans + 20, ans - 20, ans + 2, ans - 2];
       } else if (t2 === 2) {
-        d = rint(11, 18); b = rint(22, 48); c = rint(24, 78);
+        d = rint(7, 14); b = rint(14, 32); c = rint(18, 54);
         a = d * b;
         ans = b + c;
         prompt = fmt(a) + ' ÷ ' + d + ' + ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 12, ans - 12];
       } else if (t2 === 3) {
         // 퍼센트 역산 (할인 후 가격 -> 원가)
-        var disc = pick([20, 25, 30, 40]);
-        var unit = (disc === 25) ? 4000 : (disc === 20 ? 5000 : 10000);
-        var orig = unit * rint(4, 14);
+        var disc = pick([20, 25, 50]);
+        var unit = (disc === 25) ? 4000 : (disc === 20 ? 5000 : 2000);
+        var orig = unit * rint(4, 12);
         var sale = Math.round(orig * (100 - disc) / 100);
         ans = orig;
         suffix = '원';
         prompt = disc + '% 할인 후 ' + fmt(sale) + '원일 때 원가는?';
         traps = [
-          Math.round(sale * (100 + disc) / 100), // 대표 함정: 할인가에 +disc%
+          Math.round(sale * (100 + disc) / 100),
           orig + 5000, orig - 5000, orig + 4000, orig - 4000, orig + 10000
         ];
       } else {
-        a = rint(380, 690); b = rint(14, 24); c = rint(11, 16);
-        // 결과가 양수가 되도록 보정
-        while (a - b * c < 40) a += 100;
+        a = rint(240, 480); b = rint(11, 17); c = rint(7, 12);
+        while (a - b * c < 30) a += 60;
         ans = a - b * c;
         prompt = a + ' − ' + b + ' × ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 20, ans - 20, ans + 4, ans - 4];
       }
     } else {
-      // 상(30P): 극악 10초 암산 — 큰 수 복합 · 두 자리 나눗셈 · 까다로운 역산 · 제곱차
+      // 상(30P): 10초 변별력 있는 고난도 암산 — 과도한 큰 수는 한 톤 완화
       var t3 = rint(1, 4);
       if (t3 === 1) {
-        a = rint(27, 49); b = rint(14, 26); c = rint(120, 320);
-        while (a * b - c < 80) a += 5;
+        a = rint(18, 34); b = rint(12, 18); c = rint(65, 180);
+        while (a * b - c < 60) a += 4;
         ans = a * b - c;
         prompt = '(' + a + ' × ' + b + ') − ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 20, ans - 20, ans + 100, ans - 100, ans + 4, ans - 4];
       } else if (t3 === 2) {
-        d = rint(13, 24); b = rint(31, 64); c = rint(29, 89);
+        d = rint(11, 18); b = rint(18, 42); c = rint(19, 59);
         a = d * b;
-        var minus = Math.random() < 0.4 && b > c + 10;
+        var minus = Math.random() < 0.35 && b > c + 8;
         ans = minus ? (b - c) : (b + c);
         prompt = fmt(a) + ' ÷ ' + d + (minus ? ' − ' : ' + ') + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 4, ans - 4, ans + 12];
       } else if (t3 === 3) {
-        // 까다로운 퍼센트 역산 (할인 또는 인상 후 원가)
-        var inc = Math.random() < 0.4;
+        var inc = Math.random() < 0.35;
         if (inc) {
-          var pInc = pick([20, 25, 50]);
-          var origI = pick([24000, 32000, 36000, 40000, 48000, 56000, 64000, 72000]);
+          var pInc = pick([20, 25]);
+          var origI = pick([20000, 24000, 32000, 40000, 48000, 60000]);
           var afterI = Math.round(origI * (100 + pInc) / 100);
           ans = origI;
           suffix = '원';
           prompt = pInc + '% 인상 후 ' + fmt(afterI) + '원일 때 원가는?';
           traps = [
-            Math.round(afterI * (100 - pInc) / 100), // 대표 함정
+            Math.round(afterI * (100 - pInc) / 100),
             origI + 4000, origI - 4000, origI + 6000, origI - 6000
           ];
         } else {
-          var pDec = pick([15, 25, 30, 35]);
-          var origD = (pDec === 15 || pDec === 35)
-            ? pick([20000, 40000, 60000, 80000])
-            : pick([32000, 40000, 48000, 56000, 60000, 72000, 80000]);
+          var pDec = pick([20, 25, 30, 40]);
+          var origD = pick([20000, 30000, 40000, 50000, 60000, 80000]);
           var saleD = Math.round(origD * (100 - pDec) / 100);
           ans = origD;
           suffix = '원';
           prompt = pDec + '% 할인 후 ' + fmt(saleD) + '원일 때 원가는?';
           traps = [
             Math.round(saleD * (100 + pDec) / 100),
-            origD + 4000, origD - 4000, origD + 5000, origD - 5000, origD + 8000
+            origD + 4000, origD - 4000, origD + 5000, origD - 5000, origD + 10000
           ];
         }
       } else {
         // 제곱차 a² - b² = (a-b)(a+b)
-        b = rint(13, 24);
-        var gap = rint(4, 11);
+        b = rint(11, 18);
+        var gap = rint(3, 8);
         a = b + gap;
         ans = a * a - b * b;
         prompt = a + '² − ' + b + '² = ?';
@@ -378,10 +375,10 @@ window.QuizBank = (function () {
       { q: '다음 중 사이시옷을 적지 않는 말은?', opts: ['초점', '촛불', '찻잔', '예삿일'], tip: '초점(焦點)은 한자어라 사이시옷 X' },
       { q: '‘다른 것으로 대신함’을 뜻하는 바른 표기는?', opts: ['갈음', '가름', '가늠', '거름'], tip: '대신함은 갈음, 나눔은 가름' },
       { q: '‘보통 있는 흔한 일’의 바른 표기는?', opts: ['예삿일', '예사일', '옛삿일', '예삿닐'], tip: "한자어+고유어 합성어: '예삿일'" },
-      { q: '귀밑에서 턱까지 잇따라 난 수염의 바른 표기는?', opts: ['구레나룻', '구렛나루', '구레나루', '구렛나룻'], tip: "'구레나룻'이 바른 표기" },
-      { q: '천둥과 번개를 뜻하는 표준어 표기는?', opts: ['우레', '우뢰', '우리', '우래'], tip: "천둥을 뜻하는 표준어는 '우레'" },
-      { q: '‘꽤 넓다’의 뜻을 지닌 형용사의 바른 표기는?', opts: ['널따랗다', '넓따랗다', '널다랗다', '넓다랗다'], tip: "된소리 표기: '널따랗다'" },
-      { q: '‘일이나 살림이 아주 망가짐’을 뜻하는 말은?', opts: ['결딴', '결단', '절딴', '결탄'], tip: "망가짐은 '결딴(나다)', 결정은 '결단'" },
+      { q: '‘생각을 깊이 하다’를 뜻하는 부사의 바른 표기는?', opts: ['곰곰이', '곰곰히', '곰곰니', '곰곰리'], tip: "'곰곰이'가 바른 표기" },
+      { q: '‘남보다 뒤에 떨어지다’의 바른 표기는?', opts: ['뒤처지다', '뒤쳐지다', '뒤처치다', '뒤쳐치다'], tip: "'뒤처지다'가 바른 표기" },
+      { q: '‘어떤 일이 이루어지기를 원하다’의 바른 기본형은?', opts: ['바라다', '바래다', '바래요', '바르다'], tip: "'바라다(바라/바란다)'가 바른 표기" },
+      { q: '‘어떻게 되었든 간에’의 바른 표기는?', opts: ['어쨌든', '어쨋든', '어쨌던', '어쨋던'], tip: "'어쨌든'이 바른 표기" },
       { q: '다음 중 ‘율/률’ 표기가 틀린 것은?', opts: ['합격율', '성공률', '백분율', '실패율'], tip: '받침(ㄴ 제외) 뒤는 률 → 합격률' },
       { q: '봄철 해산물(문어과 연체동물)의 바른 표준어 표기는?', opts: ['주꾸미', '쭈꾸미', '주꼬미', '쭈꼬미'], tip: "표준어는 '주꾸미'" },
       { q: '‘한쪽으로 치우치지 않은 상태’의 바른 표기는?', opts: ['어중간하다', '어중깐하다', '어증간하다', '어중간허다'], tip: "'어중간하다'가 바른 표기" },

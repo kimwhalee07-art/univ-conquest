@@ -967,9 +967,10 @@
     var landTarget = G.landTarget(zid);
     var landShield = G.isShielded(st.shieldUntil);
     var iOwnLand = !!(my && st.owner === my);
+    var nextT = G.nextLandTarget(landTarget, !!owner);
     var landSub = owner
-      ? owner.name + ' 점령 중 · 뺏으면 <b>+' + G.RULES.RANK_OWNED + '점</b> · 공격 목표 <b>' + landTarget + 'P</b>'
-      : '누구도 점령하지 않은 빈 땅 · 점령하면 <b>+' + G.RULES.RANK_EMPTY + '점</b> · 공격 목표 <b>' + landTarget + 'P</b>';
+      ? owner.name + ' 점령 중 · 뺏으면 <b>+' + G.RULES.RANK_OWNED + '점</b> · 현재 목표 <b>' + landTarget.toLocaleString() + 'P</b> (점령 후 ' + nextT.toLocaleString() + 'P)'
+      : '누구도 점령하지 않은 빈 땅 · 점령하면 <b>+' + G.RULES.RANK_EMPTY + '점</b> · 현재 목표 <b>' + landTarget.toLocaleString() + 'P</b> (점령 후 ' + nextT.toLocaleString() + 'P)';
     if (landAtt.length) landSub += '<br><span class="alert">⚔️ 교전 중!</span> 1위 ' + G.SCHOOLS[landAtt[0].schoolId].name + ' ' + landAtt[0].value.toLocaleString() + 'P';
 
     var atkDisabled = iOwnLand || landShield;
@@ -1482,12 +1483,14 @@
     });
     sync(Number(input.value));
     confirm.addEventListener('click', function () {
-      if (!ui.spend) return;
+      if (!ui.spend || confirm.disabled) return;
+      confirm.disabled = true;
       var sp = ui.spend;
       var v = clampSpend(input.value);
       var ref = { type: sp.type, id: sp.id };
       var res = sp.mode === 'attack' ? G.attack(ref, v) : G.defend(ref, v);
       if (!res.ok) {
+        confirm.disabled = false;
         toast('❌ ' + res.message, 'err');
         if (res.error === 'login_required' || res.error === 'school_required') { closeModal(); openAuthModal(res.message); }
         return;
@@ -1498,9 +1501,9 @@
       var events = G.drainEvents();
       if (sp.mode === 'defend') {
         var parts = res.blocked.map(function (b) { return G.SCHOOLS[b.schoolId].short + ' −' + b.removed + 'P'; }).join(' · ');
-        toast('🛡️ 방어 성공! ' + parts + ' 차단' + (res.leftover > 0 ? ' (잔여 ' + res.leftover + 'P)' : ''), 'ok');
+        toast('🛡️ 방어 성공! ' + parts + ' 차단 · 잔액 ' + res.balance.toLocaleString() + 'P' + (res.leftover > 0 ? ' (잔여 ' + res.leftover + 'P)' : ''), 'ok');
       } else if (!res.captured) {
-        toast('⚔️ ' + v + 'P 투입! 내 게이지 ' + res.gauge.toLocaleString() + ' / ' + res.target.toLocaleString(), 'info');
+        toast('⚔️ ' + v + 'P 투입! 게이지 ' + res.gauge.toLocaleString() + '/' + res.target.toLocaleString() + ' · 잔액 ' + res.balance.toLocaleString() + 'P', 'info');
       }
       handleGameEvents(events);
       openZonePanel(zoneId, sp.type === 'hq' ? sp.id : ui.focusHq);
