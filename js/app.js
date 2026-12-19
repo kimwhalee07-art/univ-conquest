@@ -651,6 +651,8 @@
 
   function applyTransform() {
     els.mapZoom.style.transform = 'translate(' + zoom.tx.toFixed(1) + 'px,' + zoom.ty.toFixed(1) + 'px) scale(' + zoom.scale.toFixed(3) + ')';
+    // 지시선은 확대해도 화면에서 일정한 두께로 얇게 유지
+    els.leaderSvg.style.setProperty('--inv', (1 / zoom.scale).toFixed(4));
     els.zoomLevel.textContent = Math.round(zoom.scale * 100) + '%';
     els.mapFrame.classList.toggle('zoomed', zoom.scale > 1.001);
   }
