@@ -126,8 +126,9 @@ window.UnivQuiz = (function () {
     var deadline = 0;
 
     function recordMidProgress(qPoints) {
+      var r = null;
       if (opts.onQuestionDone) {
-        var r = opts.onQuestionDone(qPoints, {
+        r = opts.onQuestionDone(qPoints, {
           round: round,
           nextQi: qi + 1,
           answers: answers,
@@ -151,6 +152,7 @@ window.UnivQuiz = (function () {
           }
         }
       }
+      return r;
     }
 
     function stopRaf() {
@@ -300,14 +302,25 @@ window.UnivQuiz = (function () {
         else n.classList.add('dim');
         n.disabled = true;
       });
+      var midRes = recordMidProgress(ok ? diff.points : 0);
       var fb = document.getElementById('quizFeedback');
       if (fb) {
-        fb.textContent = ok
-          ? ('⭕ 정답! +' + diff.points + 'P 즉시 저장' + (q.tip ? ' · ' + q.tip : ''))
-          : ('❌ 땡! ' + (q.tip || ('정답은 ' + q.options[q.answer])));
+        if (ok) {
+          var tipSuffix = q.tip ? ' · ' + q.tip : '';
+          if (midRes && midRes.capped && midRes.overflow > 0) {
+            if (midRes.applied > 0) {
+              fb.textContent = '⭕ 정답! +' + midRes.applied + 'P 즉시 저장 (보유 상한 ' + midRes.cap + 'P로 ' + midRes.overflow + 'P 제외)' + tipSuffix;
+            } else {
+              fb.textContent = '⭕ 정답! 보유 상한(' + midRes.cap + 'P) 도달 — 초과 ' + diff.points + 'P는 저장되지 않음' + tipSuffix;
+            }
+          } else {
+            fb.textContent = '⭕ 정답! +' + diff.points + 'P 즉시 저장' + tipSuffix;
+          }
+        } else {
+          fb.textContent = '❌ 땡! ' + (q.tip || ('정답은 ' + q.options[q.answer]));
+        }
         fb.className = 'quiz-feedback ' + (ok ? 'ok' : 'no');
       }
-      recordMidProgress(ok ? diff.points : 0);
       showNextBtn();
     }
 
@@ -377,10 +390,17 @@ window.UnivQuiz = (function () {
       actions += '<button type="button" class="pbtn ghost" data-qact="close">닫기</button>';
     }
 
+    var resultLabel = diff.icon + ' ' + diff.name + ' 난이도 · 3문제 중 <b>' + correct + '개 정답</b>';
+    var resultScore = '+' + points + 'P';
+    if (loggedIn && res && res.overflow > 0) {
+      resultLabel += ' · 획득 +' + points + 'P · 반영 +' + res.applied + 'P (상한 ' + res.cap + 'P)';
+      resultScore = '반영 +' + res.applied + 'P';
+    }
+
     container.innerHTML =
       '<div class="result-wrap">' +
-      '<div class="result-label">' + diff.icon + ' ' + diff.name + ' 난이도 · 3문제 중 <b>' + correct + '개 정답</b></div>' +
-      '<div class="result-score">+' + points + 'P</div>' +
+      '<div class="result-label">' + resultLabel + '</div>' +
+      '<div class="result-score">' + resultScore + '</div>' +
       '<div class="result-dots">' + dots + '</div>' +
       '<div class="quiz-note" style="margin-top:0; color:var(--muted)">' + tips + '</div>' +
       '<p class="result-msg">' + msg + '</p>' +

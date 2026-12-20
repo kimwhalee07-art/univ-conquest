@@ -24,7 +24,7 @@
     mapBox: $('mapBox'), mapFrame: $('mapFrame'), mapZoom: $('mapZoom'), mapCanvas: $('mapCanvas'), mapInner: $('mapInner'),
     seoulMap: $('seoulMap'), mapOverlay: $('mapOverlay'), mapFx: $('mapFx'),
     bandN: $('bandN'), bandS: $('bandS'), bandW: $('bandW'), bandE: $('bandE'),
-    uniToggleBtn: $('uniToggleBtn'),
+    uniToggleBtn: $('uniToggleBtn'), mapToolbarActions: $('mapToolbarActions'),
     zoomControls: $('zoomControls'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'), zoomReset: $('zoomReset'), zoomLevel: $('zoomLevel'),
     guFocusView: $('guFocusView'), guBackBtn: $('guBackBtn'), guFocusTitle: $('guFocusTitle'), guFocusSub: $('guFocusSub'), guFocusSvg: $('guFocusSvg'),
     quizBtn: $('quizBtn'), quizMeta: $('quizMeta'), quizBtnMobile: $('quizBtnMobile'), mobileMe: $('mobileMe'),
@@ -629,65 +629,48 @@
     // 2) 구 외곽 굵은 경계
     gOuter.appendChild(svgEl('path', { d: gb.path, 'class': 'gu-focus-outer' }));
 
-    // 3) 각 칸의 이름 + 상태 라벨 (구 안의 모든 본진 핀 회피)
+    // 3) 본진 핀 배치(핀↔핀 겹침 회피) + 각 칸 라벨 배치(핀 아이콘·이름표·타 라벨 회피)
     var multi = zids.length > 1;
     var fsBase = clamp(unit * (multi ? 0.036 : 0.054), 4.0, multi ? 10.5 : 16);
     var pinScale = clamp(unit / (multi ? 290 : 200), 0.28, multi ? 0.68 : 0.95);
-    var guHqPts = [];
-    zids.forEach(function (zid) {
-      G.ZONE_MAP[zid].hqs.forEach(function (hid) { guHqPts.push(G.HQS[hid].pos); });
-    });
-    zids.forEach(function (zid) {
-      var z = G.ZONE_MAP[zid];
-      var st = state.zones[zid];
-      var geo = zoneGeo[zid];
-      var owner = st.owner ? G.SCHOOLS[st.owner] : null;
-      var contested = G.isContestedZone(zid);
-      var target = G.landTarget(zid);
-      var fs = clamp(Math.min(fsBase, geo.r * (multi ? 0.42 : 0.56)), 3.6, fsBase);
-      var lx = geo.vc[0], ly = geo.vc[1];
-      if (guHqPts.length) {
-        var zbb = z.bbox;
-        var best = null;
-        var cands = [[geo.vc[0], geo.vc[1]]];
-        for (var i = 0; i < 7; i++) for (var j = 0; j < 7; j++) {
-          var px = zbb[0] + zbb[2] * (i + 0.5) / 7, py = zbb[1] + zbb[3] * (j + 0.5) / 7;
-          if (pointInPoly(px, py, geo.pts)) cands.push([px, py]);
-        }
-        var clearNeed = 17 * pinScale + fs;
-        for (var k = 0; k < cands.length; k++) {
-          var cx = cands[k][0], cy = cands[k][1];
-          var dHq = Infinity;
-          for (var h = 0; h < guHqPts.length; h++) {
-            var dd = Math.hypot(cx - guHqPts[h][0], cy - guHqPts[h][1]);
-            if (dd < dHq) dHq = dd;
-          }
-          var dEdge = Infinity;
-          for (var e = 0, en = geo.pts.length; e < en; e++) {
-            var a = geo.pts[e], b = geo.pts[(e + 1) % en];
-            var de = distToSeg(cx, cy, a[0], a[1], b[0], b[1]);
-            if (de < dEdge) dEdge = de;
-          }
-          var sc = (dHq < clearNeed ? -1000 : 0) + Math.min(dHq, clearNeed + 12) * 1.6 + Math.min(dEdge, geo.r) * 2.0;
-          if (!best || sc > best.sc) best = { x: cx, y: cy, sc: sc };
-        }
-        if (best) { lx = best.x; ly = best.y; }
-      }
-      var labelTxt = (contested ? '⚔️ ' : '') + z.name;
-      var t1 = svgEl('text', {
-        'class': 'gu-sub-label', x: lx.toFixed(1), y: (ly - fs * 0.48).toFixed(1),
-        'font-size': fs.toFixed(1), 'stroke-width': (fs * 0.26).toFixed(1)
-      }, labelTxt);
-      var subTxt = (owner ? owner.short + ' · ' : '빈 땅 · ') + target.toLocaleString() + 'P';
-      var t2 = svgEl('text', {
-        'class': 'gu-sub-meta', x: lx.toFixed(1), y: (ly + fs * 0.70).toFixed(1),
-        'font-size': (fs * 0.76).toFixed(1), 'stroke-width': (fs * 0.22).toFixed(1)
-      }, subTxt);
-      gLabels.appendChild(t1);
-      gLabels.appendChild(t2);
-    });
+    var padGap = Math.max(1.2, unit * 0.008);
 
-    // 4) 구 안의 모든 본진 핀(최상단·클리핑 없음)
+    function boxesOverlap(a, b, gap) {
+      var g = gap || 0;
+      return a.x0 - g < b.x1 && a.x1 + g > b.x0 && a.y0 - g < b.y1 && a.y1 + g > b.y0;
+    }
+    function boxOverlapArea(a, b, gap) {
+      var g = gap || 0;
+      var ox = Math.min(a.x1 + g, b.x1) - Math.max(a.x0 - g, b.x0);
+      var oy = Math.min(a.y1 + g, b.y1) - Math.max(a.y0 - g, b.y0);
+      return (ox > 0 && oy > 0) ? ox * oy : 0;
+    }
+    function boxDistance(a, b) {
+      var dx = Math.max(0, a.x0 - b.x1, b.x0 - a.x1);
+      var dy = Math.max(0, a.y0 - b.y1, b.y0 - a.y1);
+      return Math.hypot(dx, dy);
+    }
+    function measureTextBox(el, fallbackLen, fs, sw, cy) {
+      var pad = sw * 0.58 + 0.4;
+      try {
+        var b = el.getBBox();
+        if (b && b.width > 0 && b.height > 0) {
+          return { x0: b.x - pad, y0: b.y - pad, x1: b.x + b.width + pad, y1: b.y + b.height + pad };
+        }
+      } catch (e) {}
+      var hw = (fallbackLen * fs * 0.56) + pad;
+      var hh = (fs * 0.58) + pad;
+      return { x0: -hw, y0: cy - hh, x1: hw, y1: cy + hh };
+    }
+    function unionBox(a, b) {
+      return {
+        x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0),
+        x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1)
+      };
+    }
+
+    // 3-A) 구 안의 모든 본진 핀 생성 및 로컬 bbox 실측
+    var pinItems = [];
     zids.forEach(function (zid) {
       var z = G.ZONE_MAP[zid];
       z.hqs.forEach(function (hid) {
@@ -709,12 +692,264 @@
         g.appendChild(svgEl('rect', { 'class': 'dot-bg', x: -7, y: -7, width: 14, height: 14, 'stroke-width': 2 }));
         g.appendChild(svgEl('rect', { 'class': 'dot-fill', x: -4.2, y: -4.2, width: 8.4, height: 8.4, fill: owner.color, 'stroke-width': 1 }));
         if (stolen) g.appendChild(svgEl('rect', { fill: '#C0392B', stroke: '#2B2520', 'stroke-width': 0.9, x: 5, y: -13, width: 5, height: 5 }));
+        var nameEl = null;
+        var nameTxt = orig.short + ' 본진';
         if (ui.showUniNames) {
-          g.appendChild(svgEl('text', { x: 0, y: 13.5, 'font-size': 8.5, 'stroke-width': 2.6 }, orig.short + ' 본진'));
+          nameEl = svgEl('text', { x: 0, y: 13.5, 'font-size': 8.5, 'stroke-width': 2.6 }, nameTxt);
+          g.appendChild(nameEl);
         }
         gHqs.appendChild(g);
+
+        var localIcon = { x0: -10.5, y0: stolen ? -13.5 : -12, x1: 10.5, y1: 10 };
+        var localText = nameEl ? measureTextBox(nameEl, nameTxt.length, 8.5, 2.6, 13.5) : null;
+        var localTotal = localText ? unionBox(localIcon, localText) : localIcon;
+        pinItems.push({
+          g: g, zid: zid, hid: hid,
+          x: hq.pos[0], y: hq.pos[1], origX: hq.pos[0], origY: hq.pos[1],
+          scale: pinScale, localIcon: localIcon, localText: localText, localTotal: localTotal
+        });
       });
     });
+
+    function pinWorldBox(it, lb) {
+      return {
+        x0: it.x + lb.x0 * it.scale, y0: it.y + lb.y0 * it.scale,
+        x1: it.x + lb.x1 * it.scale, y1: it.y + lb.y1 * it.scale
+      };
+    }
+
+    // 3-B) 서로 겹치는 본진 핀 간격 확보 (스케일 미세 축소 + 위치 오프셋)
+    if (pinItems.length > 1) {
+      var pinGap = Math.max(1.0, unit * 0.007);
+      var anyInitialOverlap = false;
+      for (var pi = 0; pi < pinItems.length; pi++) {
+        for (var pj = pi + 1; pj < pinItems.length; pj++) {
+          if (boxesOverlap(pinWorldBox(pinItems[pi], pinItems[pi].localTotal), pinWorldBox(pinItems[pj], pinItems[pj].localTotal), pinGap)) {
+            anyInitialOverlap = true;
+          }
+        }
+      }
+      if (anyInitialOverlap) {
+        pinItems.forEach(function (it) { it.scale = Math.max(0.22, it.scale * 0.86); });
+      }
+      var minPx = bb[0] - padX * 0.55, maxPx = bb[0] + bb[2] + padX * 0.55;
+      var minPy = bb[1] - padY * 0.55, maxPy = bb[1] + bb[3] + padY * 0.55;
+      for (var iter = 0; iter < 60; iter++) {
+        var moved = false;
+        for (var a = 0; a < pinItems.length; a++) {
+          for (var b = a + 1; b < pinItems.length; b++) {
+            var pa = pinItems[a], pb = pinItems[b];
+            var ba = pinWorldBox(pa, pa.localTotal), bbx = pinWorldBox(pb, pb.localTotal);
+            if (!boxesOverlap(ba, bbx, pinGap)) continue;
+            moved = true;
+            var ox = Math.min(ba.x1, bbx.x1) - Math.max(ba.x0, bbx.x0) + pinGap;
+            var oy = Math.min(ba.y1, bbx.y1) - Math.max(ba.y0, bbx.y0) + pinGap;
+            var dx = pb.x - pa.x, dy = pb.y - pa.y;
+            if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) { dx = 1; dy = 0.5; }
+            if (oy <= ox * 1.15) {
+              var sy = (dy >= 0 ? 1 : -1) * (oy * 0.52 + 0.25);
+              pa.y = clamp(pa.y - sy, minPy, maxPy);
+              pb.y = clamp(pb.y + sy, minPy, maxPy);
+            } else {
+              var sx = (dx >= 0 ? 1 : -1) * (ox * 0.52 + 0.25);
+              pa.x = clamp(pa.x - sx, minPx, maxPx);
+              pb.x = clamp(pb.x + sx, minPx, maxPx);
+            }
+          }
+        }
+        if (!moved) break;
+        if (iter === 30) {
+          pinItems.forEach(function (it) { it.scale = Math.max(0.20, it.scale * 0.88); });
+        }
+      }
+      pinItems.forEach(function (it) {
+        it.g.setAttribute('transform', 'translate(' + it.x.toFixed(2) + ',' + it.y.toFixed(2) + ') scale(' + it.scale.toFixed(3) + ')');
+      });
+    }
+
+    // 핀 장애물 박스 목록(아이콘 박스 + 이름표 텍스트 박스)
+    var pinObstacles = [];
+    pinItems.forEach(function (it) {
+      pinObstacles.push(pinWorldBox(it, it.localIcon));
+      if (it.localText) pinObstacles.push(pinWorldBox(it, it.localText));
+    });
+
+    // 4) 각 칸의 이름 + 상태 라벨 배치 (15×15 그리드 + 핀 아이콘/이름표/타 라벨 박스 회피)
+    var sortedZids = zids.slice().sort(function (a, b) {
+      return (zoneGeo[a].r || 0) - (zoneGeo[b].r || 0);
+    });
+    var placedLabelBoxes = [];
+
+    sortedZids.forEach(function (zid) {
+      var z = G.ZONE_MAP[zid];
+      var st = state.zones[zid];
+      var geo = zoneGeo[zid];
+      var owner = st.owner ? G.SCHOOLS[st.owner] : null;
+      var contested = G.isContestedZone(zid);
+      var target = G.landTarget(zid);
+      var fsInit = clamp(Math.min(fsBase, geo.r * (multi ? 0.42 : 0.56)), 3.6, fsBase);
+      var labelTxt = (contested ? '⚔️ ' : '') + z.name;
+      var subTxt = (owner ? owner.short + ' · ' : '빈 땅 · ') + target.toLocaleString() + 'P';
+
+      var t1 = svgEl('text', { 'class': 'gu-sub-label', x: '0', y: '0' }, labelTxt);
+      var t2 = svgEl('text', { 'class': 'gu-sub-meta', x: '0', y: '0' }, subTxt);
+      gLabels.appendChild(t1);
+      gLabels.appendChild(t2);
+
+      // 15×15 후보 그리드 생성 (폴리곤 내부 우선 + 필요 시 근접 확장 후보)
+      var zbb = z.bbox;
+      var inCands = [[geo.vc[0], geo.vc[1]]];
+      var nearCands = [];
+      var GRID = 15;
+      for (var gi = 0; gi < GRID; gi++) {
+        for (var gj = 0; gj < GRID; gj++) {
+          var px = zbb[0] + zbb[2] * (gi + 0.5) / GRID;
+          var py = zbb[1] + zbb[3] * (gj + 0.5) / GRID;
+          if (pointInPoly(px, py, geo.pts)) {
+            inCands.push([px, py]);
+          } else {
+            nearCands.push([px, py]);
+          }
+        }
+      }
+      // 구역 바운딩박스 바깥쪽 미세 이동 후보 (회피 실패 대비)
+      var extX = Math.max(zbb[2] * 0.22, unit * 0.08);
+      var extY = Math.max(zbb[3] * 0.22, unit * 0.08);
+      for (var ei = 0; ei < 9; ei++) {
+        for (var ej = 0; ej < 9; ej++) {
+          var ex = (zbb[0] - extX) + (zbb[2] + extX * 2) * (ei + 0.5) / 9;
+          var ey = (zbb[1] - extY) + (zbb[3] + extY * 2) * (ej + 0.5) / 9;
+          if (ex >= vx + 2 && ex <= vx + vw - 2 && ey >= vy + 2 && ey <= vy + vh - 2 && !pointInPoly(ex, ey, geo.pts)) {
+            nearCands.push([ex, ey]);
+          }
+        }
+      }
+
+      var obstacles = pinObstacles.concat(placedLabelBoxes);
+
+      function measureLabelLocal(fsVal) {
+        var sw1 = fsVal * 0.26;
+        var fs2 = fsVal * 0.76;
+        var sw2 = fsVal * 0.22;
+        var y1 = -fsVal * 0.48;
+        var y2 = fsVal * 0.70;
+        t1.setAttribute('x', '0');
+        t1.setAttribute('y', y1.toFixed(2));
+        t1.setAttribute('font-size', fsVal.toFixed(2));
+        t1.setAttribute('stroke-width', sw1.toFixed(2));
+        t2.setAttribute('x', '0');
+        t2.setAttribute('y', y2.toFixed(2));
+        t2.setAttribute('font-size', fs2.toFixed(2));
+        t2.setAttribute('stroke-width', sw2.toFixed(2));
+        var b1 = measureTextBox(t1, labelTxt.length, fsVal, sw1, y1);
+        var b2 = measureTextBox(t2, subTxt.length, fs2, sw2, y2);
+        return unionBox(b1, b2);
+      }
+
+      function evaluateCands(candList, lb, insidePoly) {
+        var bestClear = null;
+        var bestAny = null;
+        for (var k = 0; k < candList.length; k++) {
+          var cx = candList[k][0], cy = candList[k][1];
+          var wb = { x0: cx + lb.x0, y0: cy + lb.y0, x1: cx + lb.x1, y1: cy + lb.y1 };
+          var hitArea = 0;
+          var minDist = Infinity;
+          for (var o = 0; o < obstacles.length; o++) {
+            var ob = obstacles[o];
+            if (boxesOverlap(wb, ob, padGap)) {
+              hitArea += boxOverlapArea(wb, ob, padGap) + 1;
+            }
+            var d = boxDistance(wb, ob);
+            if (d < minDist) minDist = d;
+          }
+          var dVc = Math.hypot(cx - geo.vc[0], cy - geo.vc[1]);
+          var dEdge = Infinity;
+          for (var e = 0, en = geo.pts.length; e < en; e++) {
+            var ea = geo.pts[e], eb = geo.pts[(e + 1) % en];
+            var de = distToSeg(cx, cy, ea[0], ea[1], eb[0], eb[1]);
+            if (de < dEdge) dEdge = de;
+          }
+          if (hitArea === 0) {
+            var sc = (insidePoly ? Math.min(dEdge, geo.r) * 1.8 : -dEdge * 1.2)
+              + Math.min(minDist, unit * 0.08) * 1.2
+              - dVc * 0.35;
+            if (!bestClear || sc > bestClear.sc) {
+              bestClear = { x: cx, y: cy, wb: wb, sc: sc };
+            }
+          } else {
+            var pen = -hitArea * 100 - dVc * 0.2;
+            if (!bestAny || pen > bestAny.sc) {
+              bestAny = { x: cx, y: cy, wb: wb, sc: pen };
+            }
+          }
+        }
+        return { clear: bestClear, fallback: bestAny };
+      }
+
+      var scaleSteps = [1.0, 0.9, 0.8, 0.72, 0.64];
+      var chosen = null;
+      var chosenFs = fsInit;
+      var bestFallback = null;
+      var bestFallbackFs = fsInit;
+
+      for (var si = 0; si < scaleSteps.length; si++) {
+        var fsTry = Math.max(2.8, fsInit * scaleSteps[si]);
+        var lb = measureLabelLocal(fsTry);
+        var resIn = evaluateCands(inCands, lb, true);
+        if (resIn.clear) {
+          chosen = resIn.clear;
+          chosenFs = fsTry;
+          break;
+        }
+        if (resIn.fallback && (!bestFallback || resIn.fallback.sc > bestFallback.sc)) {
+          bestFallback = resIn.fallback;
+          bestFallbackFs = fsTry;
+        }
+      }
+      if (!chosen) {
+        for (var sj = 0; sj < scaleSteps.length; sj++) {
+          var fsTry2 = Math.max(2.8, fsInit * scaleSteps[sj]);
+          var lb2 = measureLabelLocal(fsTry2);
+          var resNear = evaluateCands(nearCands, lb2, false);
+          if (resNear.clear) {
+            chosen = resNear.clear;
+            chosenFs = fsTry2;
+            break;
+          }
+          if (resNear.fallback && (!bestFallback || resNear.fallback.sc > bestFallback.sc)) {
+            bestFallback = resNear.fallback;
+            bestFallbackFs = fsTry2;
+          }
+        }
+      }
+
+      var finalPick = chosen || bestFallback || { x: geo.vc[0], y: geo.vc[1], wb: null };
+      var finalFs = chosen ? chosenFs : bestFallbackFs;
+      var finalLb = measureLabelLocal(finalFs);
+      var lx = finalPick.x, ly = finalPick.y;
+      t1.setAttribute('x', lx.toFixed(1));
+      t1.setAttribute('y', (ly - finalFs * 0.48).toFixed(1));
+      t2.setAttribute('x', lx.toFixed(1));
+      t2.setAttribute('y', (ly + finalFs * 0.70).toFixed(1));
+
+      placedLabelBoxes.push({
+        x0: lx + finalLb.x0, y0: ly + finalLb.y0,
+        x1: lx + finalLb.x1, y1: ly + finalLb.y1
+      });
+    });
+
+    // 5) 이동된 핀·라벨이 viewBox 밖으로 잘리지 않도록 보정
+    var allBoxes = pinObstacles.concat(placedLabelBoxes);
+    var minX = vx, minY = vy, maxX = vx + vw, maxY = vy + vh;
+    allBoxes.forEach(function (b) {
+      if (b.x0 - 3 < minX) minX = b.x0 - 3;
+      if (b.y0 - 3 < minY) minY = b.y0 - 3;
+      if (b.x1 + 3 > maxX) maxX = b.x1 + 3;
+      if (b.y1 + 3 > maxY) maxY = b.y1 + 3;
+    });
+    if (minX < vx || minY < vy || maxX > vx + vw || maxY > vy + vh) {
+      svg.setAttribute('viewBox', minX.toFixed(1) + ' ' + minY.toFixed(1) + ' ' + (maxX - minX).toFixed(1) + ' ' + (maxY - minY).toFixed(1));
+    }
   }
 
   /* =========================================================
@@ -891,9 +1126,20 @@
     els.mapInner.style.top = inner.y + 'px';
     els.mapInner.style.width = inner.w + 'px';
     els.mapInner.style.height = inner.h + 'px';
-    var zcW = els.zoomControls.offsetWidth || 40;
-    els.zoomControls.style.left = Math.max(4, inner.x + inner.w - zcW - 8) + 'px';
-    els.zoomControls.style.top = (inner.y + 8) + 'px';
+    if (narrow && els.mapToolbarActions) {
+      if (els.zoomControls.parentNode !== els.mapToolbarActions) {
+        els.mapToolbarActions.appendChild(els.zoomControls);
+      }
+      els.zoomControls.style.left = '';
+      els.zoomControls.style.top = '';
+    } else {
+      if (els.zoomControls.parentNode !== els.mapFrame) {
+        els.mapFrame.insertBefore(els.zoomControls, els.guFocusView);
+      }
+      var zcW = els.zoomControls.offsetWidth || 40;
+      els.zoomControls.style.left = Math.max(4, inner.x + inner.w - zcW - 8) + 'px';
+      els.zoomControls.style.top = (inner.y + 8) + 'px';
+    }
 
     layout = { narrow: narrow, cw: cw, ch: ch, inner: inner, topH: topH, botH: botH, sideW: sideW };
 
@@ -1285,6 +1531,7 @@
     closeRankPanel(true);
     renderMapState();
     renderZonePanel();
+    ui.zonePanelOpenedAt = Date.now();
     els.zonePanel.classList.add('open');
     els.zonePanel.setAttribute('aria-hidden', 'false');
     els.scrim.classList.add('show');
@@ -1901,7 +2148,10 @@
     els.zonePanelClose.addEventListener('click', function () { closeZonePanel(); });
     els.rankPanelClose.addEventListener('click', function () { closeRankPanel(); });
     els.scrim.addEventListener('click', function () {
-      if (els.zonePanel.classList.contains('open')) closeZonePanel();
+      if (els.zonePanel.classList.contains('open')) {
+        if (Date.now() - (ui.zonePanelOpenedAt || 0) < 380) return;
+        closeZonePanel();
+      }
       if (els.rankPanel.classList.contains('open')) closeRankPanel();
       if (!els.zonePanel.classList.contains('open') && !els.rankPanel.classList.contains('open')) els.scrim.classList.remove('show');
     });
