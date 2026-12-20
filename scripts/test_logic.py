@@ -240,6 +240,33 @@ async () => {
   const recentSaved = JSON.parse(localStorage.getItem('univ_conquest_recent_q_v1') || '[]');
   ok('recent quiz history persisted & no duplicate across 2 rounds', new Set(prompts6).size === 6 && recentSaved.length >= 6, { unique: new Set(prompts6).size, saved: recentSaved.length });
 
+  // 11b-2) 난이도별 200라운드(600문제) 연속 추출 시 최근 50문제 이내 동일 prompt 재출제 0건(min_gap > 50)
+  const gapReport = {};
+  let gapAllOk = true;
+  for (const tier of ['easy', 'mid', 'hard']) {
+    window.QuizBank.clearRecent();
+    const lastIdx = new Map();
+    let minGap = Infinity, within50 = 0, within60 = 0;
+    const seen = new Set();
+    for (let r = 0; r < 200; r++) {
+      const rd = window.QuizBank.makeRound(tier);
+      for (const q of rd.questions) {
+        const idx = r * 3 + rd.questions.indexOf(q);
+        if (lastIdx.has(q.prompt)) {
+          const g = idx - lastIdx.get(q.prompt);
+          if (g < minGap) minGap = g;
+          if (g <= 50) within50++;
+          if (g <= 60) within60++;
+        }
+        lastIdx.set(q.prompt, idx);
+        seen.add(q.prompt);
+      }
+    }
+    gapReport[tier] = { unique: seen.size, minGap: minGap === Infinity ? 999 : minGap, within50, within60 };
+    if (within50 > 0 || minGap <= 50) gapAllOk = false;
+  }
+  ok('200 rounds per tier: 0 repeats within 50 questions (min_gap > 50)', gapAllOk, gapReport);
+
   // 11c) localStorage v4/v5 -> v6 마이그레이션(진행상황 보존) 검증
   localStorage.removeItem('univ_conquest_state_v6');
   localStorage.removeItem('univ_conquest_state_v5');
