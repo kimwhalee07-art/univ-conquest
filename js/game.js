@@ -207,11 +207,48 @@ window.UnivGame = (function () {
     return s;
   }
 
-  /* ---------------- 저장/불러오기 (v4·v5·v6 무손실 마이그레이션) ---------------- */
+  /* ---------------- 저장/불러오기 (v4·v5·v6 무손실 마이그레이션 + 모바일 Safari/인앱 백업) ---------------- */
   var LEGACY_KEYS = ['univ_conquest_state_v6', 'univ_conquest_state_v5', 'univ_conquest_state_v4'];
+  var ACTIVE_QUIZ_KEY = 'univ_conquest_active_quiz_v1';
+  var WIN_NAME_PREFIX = 'UNIV_CONQUEST_BAK:';
 
   function persist() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    var json;
+    try { json = JSON.stringify(state); } catch (e) { return; }
+    try { localStorage.setItem(STORAGE_KEY, json); } catch (e) { /* ignore */ }
+    try { sessionStorage.setItem(STORAGE_KEY, json); } catch (e) { /* ignore */ }
+    try {
+      if (typeof window !== 'undefined' && json.length < 200000) {
+        window.name = WIN_NAME_PREFIX + json;
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function saveActiveQuiz(snap) {
+    if (!snap) { clearActiveQuiz(); return; }
+    var json;
+    try { json = JSON.stringify(snap); } catch (e) { return; }
+    try { localStorage.setItem(ACTIVE_QUIZ_KEY, json); } catch (e) { /* ignore */ }
+    try { sessionStorage.setItem(ACTIVE_QUIZ_KEY, json); } catch (e) { /* ignore */ }
+  }
+
+  function loadActiveQuiz() {
+    var raw = null;
+    try { raw = localStorage.getItem(ACTIVE_QUIZ_KEY); } catch (e) {}
+    if (!raw) { try { raw = sessionStorage.getItem(ACTIVE_QUIZ_KEY); } catch (e) {} }
+    if (!raw) return null;
+    try {
+      var snap = JSON.parse(raw);
+      if (snap && snap.round && Array.isArray(snap.round.questions) && snap.round.questions.length === 3) {
+        return snap;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function clearActiveQuiz() {
+    try { localStorage.removeItem(ACTIVE_QUIZ_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(ACTIVE_QUIZ_KEY); } catch (e) {}
   }
 
   function migrateParsed(parsed) {
@@ -267,35 +304,54 @@ window.UnivGame = (function () {
     return base;
   }
 
+  function readRawCandidate() {
+    for (var i = 0; i < LEGACY_KEYS.length; i++) {
+      var key = LEGACY_KEYS[i];
+      var raw = null;
+      try { raw = localStorage.getItem(key); } catch (e) {}
+      if (raw) return { key: key, raw: raw };
+    }
+    try {
+      var sraw = sessionStorage.getItem(STORAGE_KEY);
+      if (sraw) return { key: STORAGE_KEY, raw: sraw };
+    } catch (e) {}
+    try {
+      if (typeof window !== 'undefined' && typeof window.name === 'string' && window.name.indexOf(WIN_NAME_PREFIX) === 0) {
+        return { key: STORAGE_KEY, raw: window.name.slice(WIN_NAME_PREFIX.length) };
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function load() {
     try {
-      for (var i = 0; i < LEGACY_KEYS.length; i++) {
-        var key = LEGACY_KEYS[i];
-        var raw = localStorage.getItem(key);
-        if (!raw) continue;
-        var parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') continue;
-        if (key === STORAGE_KEY && parsed.v === STATE_VERSION) {
-          state = parsed;
-          state.user = Object.assign(defaultUser(), state.user || {});
-          state.user.daily = Object.assign({ date: kstDate(), roundsUsed: 0, saved: 0 }, state.user.daily || {});
-          ZONES.forEach(function (z) {
-            var zs = state.zones[z.id];
-            if (!zs) {
-              state.zones[z.id] = { owner: null, shieldUntil: null, gauges: {}, target: RULES.EMPTY_TARGET, captures: 0 };
-            } else {
-              if (!zs.target) zs.target = zs.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET;
-              if (zs.captures == null) zs.captures = zs.owner ? 1 : 0;
-            }
-          });
+      var cand = readRawCandidate();
+      if (cand) {
+        var parsed = JSON.parse(cand.raw);
+        if (parsed && typeof parsed === 'object') {
+          if (cand.key === STORAGE_KEY && parsed.v === STATE_VERSION) {
+            state = parsed;
+            state.user = Object.assign(defaultUser(), state.user || {});
+            state.user.daily = Object.assign({ date: kstDate(), roundsUsed: 0, saved: 0 }, state.user.daily || {});
+            ZONES.forEach(function (z) {
+              var zs = state.zones[z.id];
+              if (!zs) {
+                state.zones[z.id] = { owner: null, shieldUntil: null, gauges: {}, target: RULES.EMPTY_TARGET, captures: 0 };
+              } else {
+                if (!zs.target) zs.target = zs.owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET;
+                if (zs.captures == null) zs.captures = zs.owner ? 1 : 0;
+              }
+            });
+            ensureDaily();
+            persist();
+            return state;
+          }
+          // v4/v5 등 이전 버전 데이터 → 무손실 마이그레이션 후 v6에 저장
+          state = migrateParsed(parsed);
           ensureDaily();
+          persist();
           return state;
         }
-        // v4/v5 등 이전 버전 데이터 → 무손실 마이그레이션 후 v6에 저장
-        state = migrateParsed(parsed);
-        ensureDaily();
-        persist();
-        return state;
       }
     } catch (e) { /* fall through to seed */ }
     state = seedState();
@@ -312,8 +368,15 @@ window.UnivGame = (function () {
     return false;
   }
   function resetDemo() {
-    state = seedState();
+    var fresh = seedState();
+    if (state && typeof state === 'object') {
+      Object.keys(state).forEach(function (k) { delete state[k]; });
+      Object.assign(state, fresh);
+    } else {
+      state = fresh;
+    }
     pendingEvents = [];
+    clearActiveQuiz();
     persist();
     return state;
   }
@@ -427,21 +490,45 @@ window.UnivGame = (function () {
     return { ok: true, left: roundsLeft() };
   }
 
-  function completeRound(points) {
+  function awardPoints(points) {
     ensureDaily();
     var u = state.user;
     if (!u.kakao) {
-      u.pendingPoints += points;
+      if (points > 0) u.pendingPoints += points;
       persist();
       return { applied: 0, pending: u.pendingPoints, overflow: 0, capped: false };
     }
     var cap = dailyCap();
     var room = Math.max(0, cap - u.balance);   // 보유 상한 기준: 잔액이 상한 미만이면 쓴 만큼 다시 채울 수 있다
-    var applied = Math.min(points, room);
+    var applied = points > 0 ? Math.min(points, room) : 0;
     u.balance += applied;
     u.daily.saved += applied;                  // 통계용 누적(상한 판정에는 사용하지 않음)
     persist();
-    return { applied: applied, pending: 0, overflow: points - applied, capped: true, cap: cap, balance: u.balance, saved: u.daily.saved };
+    return { applied: applied, pending: 0, overflow: Math.max(0, points - applied), capped: true, cap: cap, balance: u.balance, saved: u.daily.saved };
+  }
+
+  function completeRound(points, pre) {
+    // pre: 문제별 중간 저장(awardPoints)으로 이미 반영된 누적치 { alreadyCredited, applied, overflow }
+    if (pre && pre.alreadyCredited != null) {
+      var rem = Math.max(0, points - pre.alreadyCredited);
+      var extra = rem > 0 ? awardPoints(rem) : null;
+      var u = state.user;
+      if (!u.kakao) {
+        persist();
+        return { applied: 0, pending: u.pendingPoints, overflow: 0, capped: false };
+      }
+      persist();
+      return {
+        applied: (pre.applied || 0) + (extra ? extra.applied : 0),
+        pending: 0,
+        overflow: (pre.overflow || 0) + (extra ? extra.overflow : 0),
+        capped: true,
+        cap: dailyCap(),
+        balance: u.balance,
+        saved: u.daily.saved
+      };
+    }
+    return awardPoints(points);
   }
 
   function loginKakao(profile) {
@@ -728,7 +815,11 @@ window.UnivGame = (function () {
     roundsLeft: roundsLeft,
     isLoggedIn: isLoggedIn,
     startRound: startRound,
+    awardPoints: awardPoints,
     completeRound: completeRound,
+    saveActiveQuiz: saveActiveQuiz,
+    loadActiveQuiz: loadActiveQuiz,
+    clearActiveQuiz: clearActiveQuiz,
     loginKakao: loginKakao,
     setSchool: setSchool,
     sendSchoolCode: sendSchoolCode,

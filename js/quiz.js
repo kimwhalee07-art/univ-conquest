@@ -45,7 +45,18 @@ window.UnivQuiz = (function () {
     } else {
       lead = '비로그인 체험 <b>' + left + '/3판</b> 남음 · 로그인하면 점수가 지도에 반영!';
     }
+    var snap = opts.getActiveQuiz ? opts.getActiveQuiz() : null;
+    var resumeHtml = '';
+    if (snap && snap.nextQi >= 1 && snap.nextQi < 3 && snap.round && DIFF[snap.round.diff]) {
+      var sd = DIFF[snap.round.diff];
+      resumeHtml =
+        '<div class="quiz-resume-box">' +
+        '<div class="quiz-resume-info">💾 저장된 라운드: ' + sd.icon + ' ' + sd.name + ' (' + (snap.nextQi + 1) + '/3번 남음 · +' + (snap.credited || 0) + 'P 저장됨)</div>' +
+        '<button type="button" class="pbtn gold quiz-resume-btn" id="quizResumeBtn">▶ 이어서 풀기 (' + (snap.nextQi + 1) + '/3번)</button>' +
+        '</div>';
+    }
     container.innerHTML =
+      resumeHtml +
       '<p class="diff-lead">' + lead + '</p>' +
       '<div class="diff-grid">' +
       '<button type="button" class="diff-card hard" data-diff="hard">' +
@@ -59,11 +70,20 @@ window.UnivQuiz = (function () {
       '<span class="dc-desc">한 문제<br>맞힐 때마다</span></button>' +
       '</div>' +
       '<div class="quiz-note">⚔️ [난이도 선택] → 3·2·1 카운트다운 → <b>문제당 10초 · 3문제</b>!<br>' +
-      '암산 · 수열/논리 · 어문 규정 · 심화 상식이 섞여 나와요.<br>정답 확인 후 [다음 문제]를 누르면 다음 10초가 시작됩니다.</div>';
+      '한 문제를 풀 때마다 점수가 즉시 저장돼요. 새로고침해도 유지됩니다!</div>';
+
+    var resumeBtn = document.getElementById('quizResumeBtn');
+    if (resumeBtn && snap) {
+      resumeBtn.addEventListener('click', function () {
+        if (!alive) return;
+        startQuestions(container, opts, snap.round, snap);
+      });
+    }
 
     container.querySelectorAll('.diff-card').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (!alive) return;
+        if (opts.clearActiveQuiz) opts.clearActiveQuiz();
         beginRound(container, opts, btn.dataset.diff);
       });
     });
@@ -93,14 +113,45 @@ window.UnivQuiz = (function () {
     countTick();
   }
 
-  function startQuestions(container, opts, round) {
+  function startQuestions(container, opts, round, resumeSnap) {
     var diff = DIFF[round.diff];
     var QUESTION_MS = 10000;
-    var qi = 0;
-    var answers = [];
+    var qi = resumeSnap ? (resumeSnap.nextQi || 0) : 0;
+    var answers = resumeSnap && Array.isArray(resumeSnap.answers) ? resumeSnap.answers.slice() : [];
+    var roundCredited = resumeSnap ? (resumeSnap.credited || 0) : 0;
+    var roundApplied = resumeSnap ? (resumeSnap.applied || 0) : 0;
+    var roundOverflow = resumeSnap ? (resumeSnap.overflow || 0) : 0;
     var locked = false;
     var finished = false;
     var deadline = 0;
+
+    function recordMidProgress(qPoints) {
+      if (opts.onQuestionDone) {
+        var r = opts.onQuestionDone(qPoints, {
+          round: round,
+          nextQi: qi + 1,
+          answers: answers,
+          credited: roundCredited + qPoints,
+          applied: roundApplied,
+          overflow: roundOverflow
+        });
+        if (qPoints > 0) {
+          roundCredited += qPoints;
+          if (r && r.applied) roundApplied += r.applied;
+          if (r && r.overflow) roundOverflow += r.overflow;
+          if (opts.saveActiveQuiz && qi + 1 < 3) {
+            opts.saveActiveQuiz({
+              round: round,
+              nextQi: qi + 1,
+              answers: answers,
+              credited: roundCredited,
+              applied: roundApplied,
+              overflow: roundOverflow
+            });
+          }
+        }
+      }
+    }
 
     function stopRaf() {
       if (raf) { cancelAnimationFrame(raf); raf = null; }
@@ -230,6 +281,7 @@ window.UnivQuiz = (function () {
         fb.textContent = '⏰ 시간 초과! ' + (q.tip || ('정답은 ' + q.options[q.answer]));
         fb.className = 'quiz-feedback no';
       }
+      recordMidProgress(0);
       showNextBtn();
     }
 
@@ -251,10 +303,11 @@ window.UnivQuiz = (function () {
       var fb = document.getElementById('quizFeedback');
       if (fb) {
         fb.textContent = ok
-          ? ('⭕ 정답! +' + diff.points + 'P' + (q.tip ? ' · ' + q.tip : ''))
+          ? ('⭕ 정답! +' + diff.points + 'P 즉시 저장' + (q.tip ? ' · ' + q.tip : ''))
           : ('❌ 땡! ' + (q.tip || ('정답은 ' + q.options[q.answer])));
         fb.className = 'quiz-feedback ' + (ok ? 'ok' : 'no');
       }
+      recordMidProgress(ok ? diff.points : 0);
       showNextBtn();
     }
 
@@ -262,12 +315,17 @@ window.UnivQuiz = (function () {
       if (finished) return;
       finished = true;
       clearTimers();
+      if (opts.clearActiveQuiz) opts.clearActiveQuiz();
       while (answers.length < 3) {
         answers.push({ q: round.questions[answers.length], correct: false, chosen: -1, timeout: true });
       }
       var correct = answers.filter(function (a) { return a.correct; }).length;
       var points = correct * diff.points;
-      var res = opts.onComplete(points, correct, diff);
+      var res = opts.onComplete(points, correct, diff, {
+        alreadyCredited: roundCredited,
+        applied: roundApplied,
+        overflow: roundOverflow
+      });
       renderResult(container, opts, round, answers, points, correct, res);
     }
 
@@ -287,9 +345,9 @@ window.UnivQuiz = (function () {
     var actions = '';
     var loggedIn = opts.loggedIn();
     if (!loggedIn) {
-      msg = '비로그인 체험 점수는 아직 지도에 반영되지 않아요.<br>' +
-        '<b>' + points + 'P</b>를 저장하고 공격에 쓰려면 카카오 로그인!';
-      msg += '<br><span style="color:var(--cyan)">누적 체험 점수: ' + res.pending + 'P</span>';
+      msg = '비로그인 점수도 브라우저에 <b>자동 저장</b>돼요!<br>' +
+        '카카오 로그인하면 누적 <b>' + res.pending + 'P</b>가 그대로 계정에 합산·지도 반영됩니다.';
+      msg += '<br><span style="color:var(--cyan)">저장된 누적 점수: ' + res.pending + 'P</span>';
       var left = opts.roundsLeft();
       if (!isFinite(left)) {
         actions += '<button type="button" class="pbtn green" data-qact="again">한 판 더 풀기</button>';

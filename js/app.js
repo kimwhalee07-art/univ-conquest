@@ -1109,9 +1109,9 @@
         '<div class="me-top"><div class="me-badge empty">?</div>' +
         '<div><div class="me-name">게스트 탐험가</div>' +
         '<div class="me-status">' + (limited
-          ? ('비로그인 체험 <span class="warn">' + left + '/3판</span> 남음 · 점수 저장 X')
-          : '<span class="ok">판수 무제한 테스트 중</span> · 로그인하면 지도 반영') + '</div></div></div>' +
-        '<div class="me-points"><span class="num">' + u.pendingPoints + '</span><span class="unit">P 체험 점수 (미반영)</span></div>' +
+          ? ('비로그인 체험 <span class="warn">' + left + '/3판</span> 남음 · 자동 저장')
+          : '<span class="ok">판수 무제한 · 자동 저장</span> · 로그인 시 합산') + '</div></div></div>' +
+        '<div class="me-points"><span class="num">' + u.pendingPoints + '</span><span class="unit">P 저장됨 (로그인 시 합산)</span></div>' +
         '<div class="me-bars">' +
         '<div class="mini-stat"><div class="k">' + (limited ? '오늘 체험' : '플레이 판수') + '</div><div class="v">' + (limited ? ((3 - left) + ' / 3판') : (u.anonTrialUsed + '판 (무제한)')) + '</div></div>' +
         '<div class="mini-stat"><div class="k">로그인하면</div><div class="v">+' + u.pendingPoints + 'P 반영</div></div></div>' +
@@ -1141,9 +1141,9 @@
     els.meCard.innerHTML = html;
 
     if (!u.kakao) {
-      els.mobileMe.innerHTML = limited
-        ? ('<b>체험 ' + G.roundsLeft() + '/3판</b>로그인하면 점수 반영')
-        : '<b>무제한 테스트 중</b>로그인하면 지도 반영';
+      els.mobileMe.innerHTML = u.pendingPoints > 0
+        ? ('<b>' + u.pendingPoints + 'P 저장됨</b>로그인하면 지도에 합산')
+        : (limited ? ('<b>체험 ' + G.roundsLeft() + '/3판</b>자동 저장 · 로그인 시 합산') : '<b>무제한 테스트 중</b>자동 저장 · 로그인 시 합산');
     } else {
       var sc2 = u.mySchool ? G.SCHOOLS[u.mySchool] : null;
       els.mobileMe.innerHTML = '<b>' + u.balance + 'P' + (sc2 ? ' · ' + sc2.short : '') + '</b>' +
@@ -1373,7 +1373,7 @@
   function tierHtml() {
     var u = state.user;
     return '<div class="tier-grid">' +
-      '<div class="tier-box' + (!u.kakao ? ' now' : '') + '"><span class="t-ico">👤</span><b>비로그인</b> 3판 체험<br>점수 저장 X</div>' +
+      '<div class="tier-box' + (!u.kakao ? ' now' : '') + '"><span class="t-ico">👤</span><b>비로그인</b> ' + (G.isRoundLimited() ? '3판 체험' : '무제한') + '<br>점수 자동 저장</div>' +
       '<div class="tier-box' + (u.kakao && !u.verified ? ' now' : '') + '"><span class="t-ico">💬</span><b>카카오</b> ' + (G.isRoundLimited() ? '하루 3판' : '무제한') + '<br>보유 상한 300P</div>' +
       '<div class="tier-box' + (u.verified ? ' now' : '') + '"><span class="t-ico">🎓</span><b>학교메일 인증</b> ' + (G.isRoundLimited() ? '하루 5판' : '무제한') + '<br>보유 상한 400P + 🎁응모권</div>' +
       '</div>';
@@ -1472,12 +1472,14 @@
 
     var sel = $('schoolSelect');
     if (sel) {
-      sel.addEventListener('change', function () {
-        if (!sel.value) return;
+      var applySchoolSelect = function () {
+        if (!sel.value || sel.value === state.user.mySchool) return;
         G.setSchool(sel.value);
         renderAll();
         toast('🏫 내 학교가 ' + G.SCHOOLS[sel.value].name + '(으)로 설정됐어요!', 'ok');
-      });
+      };
+      sel.addEventListener('change', applySchoolSelect);
+      sel.addEventListener('blur', applySchoolSelect);
     }
 
     var emailInput = $('schoolEmail');
@@ -1827,6 +1829,15 @@
       loggedIn: function () { return !!state.user.kakao; },
       roundsLeft: function () { return G.roundsLeft(); },
       onStartRound: function () { return G.startRound(); },
+      getActiveQuiz: function () { return G.loadActiveQuiz(); },
+      saveActiveQuiz: function (snap) { G.saveActiveQuiz(snap); },
+      clearActiveQuiz: function () { G.clearActiveQuiz(); },
+      onQuestionDone: function (qPoints, snap) {
+        if (snap && snap.nextQi < 3) G.saveActiveQuiz(snap);
+        var r = qPoints > 0 ? G.awardPoints(qPoints) : null;
+        if (qPoints > 0) renderAll();
+        return r;
+      },
       onBlocked: function (reason) {
         if (reason === 'trial_exhausted') {
           closeModal();
@@ -1842,13 +1853,13 @@
           $('quizGoClose2').addEventListener('click', closeModal);
         }
       },
-      onComplete: function (points, correct, diff) {
-        var res = G.completeRound(points);
+      onComplete: function (points, correct, diff, pre) {
+        var res = G.completeRound(points, pre);
         if (points > 0) {
           var who = state.user.kakao
             ? (state.user.mySchool ? G.badgeHtml(state.user.mySchool) + G.SCHOOLS[state.user.mySchool].name : '게스트')
             : '게스트';
-          G.addFeed(who + ' — ' + diff.icon + ' ' + diff.name + ' 난이도 3문제에서 <b>+' + points + 'P</b>' + (state.user.kakao ? '' : ' (미반영)'), 'qz');
+          G.addFeed(who + ' — ' + diff.icon + ' ' + diff.name + ' 난이도 3문제에서 <b>+' + points + 'P</b>' + (state.user.kakao ? '' : ' (저장됨)'), 'qz');
         }
         renderAll();
         res.loggedIn = !!state.user.kakao;
@@ -1936,6 +1947,11 @@
 
     window.addEventListener('resize', layoutMap);
     window.addEventListener('orientationchange', function () { setTimeout(layoutMap, 200); });
+    // 모바일 Safari / 인앱 브라우저 백그라운드 전환·새로고침 직전 강제 동기 저장
+    window.addEventListener('pagehide', function () { G.persist(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') G.persist();
+    });
   }
 
   /* =========================================================
