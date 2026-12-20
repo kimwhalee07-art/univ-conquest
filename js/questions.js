@@ -14,12 +14,50 @@ window.QuizBank = (function () {
     easy: { key: 'easy', name: '하', icon: '🌱', points: 10 }
   };
 
-  function rint(a, b) { return Math.floor(Math.random() * (b - a + 1)) + a; }
-  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  var RECENT_KEY = 'univ_conquest_recent_q_v1';
+  var RECENT_MAX = 60;
+  var recentPrompts = [];
+  var lastGenre = null;
+  var lastSubType = null;
+
+  function loadRecent() {
+    try {
+      var raw = localStorage.getItem(RECENT_KEY);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr)) recentPrompts = arr.slice(-RECENT_MAX);
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function saveRecent() {
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentPrompts.slice(-RECENT_MAX))); } catch (e) { /* ignore */ }
+  }
+  function recordPrompt(p) {
+    if (!p) return;
+    var idx = recentPrompts.indexOf(p);
+    if (idx >= 0) recentPrompts.splice(idx, 1);
+    recentPrompts.push(p);
+    if (recentPrompts.length > RECENT_MAX) recentPrompts = recentPrompts.slice(-RECENT_MAX);
+    saveRecent();
+  }
+  loadRecent();
+
+  function cryptoRand() {
+    try {
+      if (typeof window !== 'undefined' && window.crypto && window.crypto.getRandomValues) {
+        var buf = new Uint32Array(1);
+        window.crypto.getRandomValues(buf);
+        return buf[0] / 4294967296;
+      }
+    } catch (e) { /* fallback */ }
+    return Math.random();
+  }
+  function rint(a, b) { return Math.floor(cryptoRand() * (b - a + 1)) + a; }
+  function pick(arr) { return arr[Math.floor(cryptoRand() * arr.length)]; }
   function shuffle(arr) {
     var a = arr.slice();
     for (var i = a.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
+      var j = Math.floor(cryptoRand() * (i + 1));
       var t = a[i]; a[i] = a[j]; a[j] = t;
     }
     return a;
@@ -354,15 +392,15 @@ window.QuizBank = (function () {
         var oF = makeNumOptions(ansF, [ansF + 1, ansF - 1, ansF + 2, ansF - 2, ansF + 4]);
         return { genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq.join(', ') + ', ?', sub: '앞 두 항의 관계를 파악하라!', options: oF.options, answer: oF.answer, tip: '앞 두 수 합' + (fk === 0 ? '' : (fk > 0 ? '+' + fk : fk)) + ' → ' + ansF };
       } else if (k3 === 2) {
-        // 교대 연산: ×2, +k 반복
+        // 교대 연산: ×2, +k 반복 (sq2: v0, ×2, +k, ×2, +k, ×2 → 다음 7번째 항은 +k 차례!)
         var v3 = rint(2, 24), addK = rint(2, 15), sq2 = [v3];
         for (var m = 0; m < 5; m++) {
           v3 = (m % 2 === 0) ? (v3 * 2) : (v3 + addK);
           sq2.push(v3);
         }
-        var ansC = v3 * 2;
-        var oC = makeNumOptions(ansC, [v3 + addK, ansC + addK, ansC - addK, ansC + 2, ansC - 2]);
-        return { genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq2.join(', ') + ', ?', sub: '×2와 덧셈 교대 규칙을 찾아라!', options: oC.options, answer: oC.answer, tip: '×2, +' + addK + ' 교대 → ' + ansC };
+        var ansC = v3 + addK;
+        var oC = makeNumOptions(ansC, [v3 * 2, ansC + addK, Math.max(1, ansC - addK), ansC + 2, Math.max(1, ansC - 2)]);
+        return { genre: 'puzzle', subType: 'puzzle-hard-alt', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq2.join(', ') + ', ?', sub: '×2와 덧셈 교대 규칙을 찾아라!', options: oC.options, answer: oC.answer, tip: '×2, +' + addK + ' 교대 (다음은 +' + addK + ') → ' + ansC };
       } else if (k3 === 3) {
         // 계차가 등비 (×2씩 커지는 차)
         var u0 = rint(2, 45), g0 = rint(2, 9), sq3 = [], cur3 = u0;
@@ -561,7 +599,7 @@ window.QuizBank = (function () {
 
   var GENRES = ['arith', 'puzzle', 'spelling', 'trivia'];
 
-  function makeQuestion(diff, genre, used) {
+  function makeQuestionRaw(diff, genre, used) {
     diff = DIFF[diff] ? diff : 'mid';
     if (genre === 'arith') return makeArith(diff);
     if (genre === 'puzzle') return makePuzzle(diff, used);
@@ -569,9 +607,35 @@ window.QuizBank = (function () {
     return makeTrivia(diff, used);
   }
 
+  function makeQuestion(diff, genre, used, opts) {
+    diff = DIFF[diff] ? diff : 'mid';
+    var trackHistory = !(opts && opts.skipHistory);
+    var q = null;
+    for (var attempt = 0; attempt < 36; attempt++) {
+      var cand = makeQuestionRaw(diff, genre, used);
+      var dupUsed = used && used.indexOf(cand.prompt) >= 0;
+      var dupRecent = trackHistory && recentPrompts.indexOf(cand.prompt) >= 0;
+      var sameSub = trackHistory && cand.subType && cand.subType === lastSubType && attempt < 18;
+      q = cand;
+      if (!dupUsed && !dupRecent && !sameSub) break;
+    }
+    if (used && q) used.push(q.prompt);
+    if (trackHistory && q) {
+      recordPrompt(q.prompt);
+      lastGenre = q.genre;
+      lastSubType = q.subType || (q.genre + ':' + diff);
+    }
+    return q;
+  }
+
   function makeRound(diff) {
     diff = DIFF[diff] ? diff : 'mid';
+    // 직전 라운드 마지막 장르와 같은 장르로 바로 시작하지 않도록 회전
     var order = shuffle(GENRES).slice(0, 3);
+    if (lastGenre && order[0] === lastGenre) {
+      var swapped = order.shift();
+      order.push(swapped);
+    }
     var used = [];
     var qs = order.map(function (g) { return makeQuestion(diff, g, used); });
     return { diff: diff, questions: qs };
@@ -581,6 +645,8 @@ window.QuizBank = (function () {
     DIFF: DIFF,
     makeRound: makeRound,
     makeQuestion: makeQuestion,
+    getRecent: function () { return recentPrompts.slice(); },
+    clearRecent: function () { recentPrompts = []; saveRecent(); lastGenre = null; lastSubType = null; },
     pools: {
       spelling: SPELLING.easy.length + SPELLING.mid.length + SPELLING.hard.length,
       trivia: TRIVIA.easy.length + TRIVIA.mid.length + TRIVIA.hard.length,

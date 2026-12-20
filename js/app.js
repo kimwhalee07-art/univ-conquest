@@ -24,6 +24,7 @@
     mapBox: $('mapBox'), mapFrame: $('mapFrame'), mapZoom: $('mapZoom'), mapCanvas: $('mapCanvas'), mapInner: $('mapInner'),
     seoulMap: $('seoulMap'), mapOverlay: $('mapOverlay'), mapFx: $('mapFx'),
     bandN: $('bandN'), bandS: $('bandS'), bandW: $('bandW'), bandE: $('bandE'),
+    uniToggleBtn: $('uniToggleBtn'),
     zoomControls: $('zoomControls'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'), zoomReset: $('zoomReset'), zoomLevel: $('zoomLevel'),
     guFocusView: $('guFocusView'), guBackBtn: $('guBackBtn'), guFocusTitle: $('guFocusTitle'), guFocusSub: $('guFocusSub'), guFocusSvg: $('guFocusSvg'),
     quizBtn: $('quizBtn'), quizMeta: $('quizMeta'), quizBtnMobile: $('quizBtnMobile'), mobileMe: $('mobileMe'),
@@ -34,9 +35,14 @@
     toastRoot: $('toastRoot')
   };
 
+  var UNI_NAMES_KEY = 'univ_conquest_show_uni_names';
+  function loadShowUniNames() {
+    try { return localStorage.getItem(UNI_NAMES_KEY) !== '0'; } catch (e) { return true; }
+  }
   var ui = {
     focusedGu: null,
     selectedZone: null, focusHq: null,
+    showUniNames: loadShowUniNames(),
     authNotice: null, otpEmail: null, otpMatch: null,
     spend: null
   };
@@ -207,7 +213,7 @@
     '노원구': [720.2, 121.5, 26],
     '도봉구': [630.7, 98.5, 26],
     '동대문구': [678.6, 387.4, 22],
-    '동작구': [491.7, 579.5, 14.5],
+    '동작구': [487.5, 581.5, 14.5],
     '마포구': [304.1, 405.8, 26],
     '서대문구': [433.5, 347.0, 14.5],
     '서초구': [586.5, 652.2, 26],
@@ -218,7 +224,7 @@
     '영등포구': [350.5, 531.0, 24],
     '용산구': [511.0, 506.9, 26],
     '은평구': [398.4, 262.8, 26],
-    '종로구': [484.9, 270.2, 24],
+    '종로구': [485.0, 274.0, 21],
     '중구': [512.0, 434.0, 22],
     '중랑구': [764.4, 321.8, 26]
   };
@@ -703,7 +709,9 @@
         g.appendChild(svgEl('rect', { 'class': 'dot-bg', x: -7, y: -7, width: 14, height: 14, 'stroke-width': 2 }));
         g.appendChild(svgEl('rect', { 'class': 'dot-fill', x: -4.2, y: -4.2, width: 8.4, height: 8.4, fill: owner.color, 'stroke-width': 1 }));
         if (stolen) g.appendChild(svgEl('rect', { fill: '#C0392B', stroke: '#2B2520', 'stroke-width': 0.9, x: 5, y: -13, width: 5, height: 5 }));
-        g.appendChild(svgEl('text', { x: 0, y: 13.5, 'font-size': 8.5, 'stroke-width': 2.6 }, orig.short + ' 본진'));
+        if (ui.showUniNames) {
+          g.appendChild(svgEl('text', { x: 0, y: 13.5, 'font-size': 8.5, 'stroke-width': 2.6 }, orig.short + ' 본진'));
+        }
         gHqs.appendChild(g);
       });
     });
@@ -750,6 +758,22 @@
     });
   }
 
+  function syncUniToggleBtn() {
+    if (!els.uniToggleBtn) return;
+    els.uniToggleBtn.textContent = ui.showUniNames ? '🏫 대학 이름: ON' : '🏫 대학 이름: OFF';
+    els.uniToggleBtn.setAttribute('aria-pressed', ui.showUniNames ? 'true' : 'false');
+    els.uniToggleBtn.classList.toggle('is-off', !ui.showUniNames);
+    if (els.mapFrame) els.mapFrame.classList.toggle('hide-uni-names', !ui.showUniNames);
+  }
+
+  function setShowUniNames(on) {
+    ui.showUniNames = !!on;
+    try { localStorage.setItem(UNI_NAMES_KEY, ui.showUniNames ? '1' : '0'); } catch (e) {}
+    syncUniToggleBtn();
+    layoutMap();
+    if (ui.focusedGu) renderGuFocus();
+  }
+
   function assignBadges(narrow) {
     var groups = { N: [], S: [], W: [], E: [] };
     if (narrow) {
@@ -769,7 +793,7 @@
       var band = map[k];
       while (band.firstChild) band.removeChild(band.firstChild);
       groups[k].forEach(function (u) { band.appendChild(uniBadges[u.id]); });
-      band.style.display = groups[k].length ? 'flex' : 'none';
+      band.style.display = (ui.showUniNames && groups[k].length) ? 'flex' : 'none';
     });
   }
 
@@ -785,60 +809,82 @@
   function layoutMap() {
     var narrow = window.innerWidth <= 980;
     var box = els.mapBox.getBoundingClientRect();
-    var fwAvail = Math.max(240, Math.floor(box.width));
+    var boxCs = window.getComputedStyle ? window.getComputedStyle(els.mapBox) : null;
+    var boxPadX = boxCs ? (parseFloat(boxCs.paddingLeft) || 0) + (parseFloat(boxCs.paddingRight) || 0) : 0;
+    var fwAvail = Math.max(240, Math.floor(box.width - boxPadX));
     var cw, ch, inner, topH = 0, botH = 0, sideW = 0;
 
     if (narrow) {
       cw = Math.max(200, fwAvail - 6);
       els.mapFrame.style.width = fwAvail + 'px';
       assignBadges(true);
-      placeBand(els.bandN, { left: 0, top: 0, width: cw });
-      placeBand(els.bandS, { left: 0, bottom: 0, width: cw });
-      placeBand(els.bandW, { left: 0, top: 0, width: 1, height: 1 });
-      placeBand(els.bandE, { left: 0, top: 0, width: 1, height: 1 });
-      topH = els.bandN.offsetHeight;
-      botH = els.bandS.offsetHeight;
+      if (ui.showUniNames) {
+        placeBand(els.bandN, { left: 0, top: 0, width: cw });
+        placeBand(els.bandS, { left: 0, bottom: 0, width: cw });
+        placeBand(els.bandW, { left: 0, top: 0, width: 1, height: 1 });
+        placeBand(els.bandE, { left: 0, top: 0, width: 1, height: 1 });
+        topH = els.bandN.offsetHeight;
+        botH = els.bandS.offsetHeight;
+      } else {
+        topH = 0; botH = 0;
+      }
       var iw = cw, ih = Math.round(iw * MAP.height / MAP.width);
       inner = { x: 0, y: topH, w: iw, h: ih };
       ch = topH + ih + botH;
       els.mapFrame.style.height = (ch + 6) + 'px';
-      placeBand(els.bandN, { left: 0, top: 0, width: cw, height: topH });
-      placeBand(els.bandS, { left: 0, bottom: 0, width: cw, height: botH });
+      if (ui.showUniNames) {
+        placeBand(els.bandN, { left: 0, top: 0, width: cw, height: topH });
+        placeBand(els.bandS, { left: 0, bottom: 0, width: cw, height: botH });
+      }
     } else {
       cw = Math.max(320, fwAvail - 6);
       ch = Math.max(300, Math.floor(box.height) - 6);
       els.mapFrame.style.width = fwAvail + 'px';
       els.mapFrame.style.height = (ch + 6) + 'px';
       assignBadges(false);
-      placeBand(els.bandN, { left: 0, top: 0, width: cw });
-      placeBand(els.bandS, { left: 0, bottom: 0, width: cw });
-      placeBand(els.bandW, { left: 6, top: 0, height: ch });
-      placeBand(els.bandE, { right: 6, top: 0, height: ch });
-      topH = els.bandN.offsetHeight;
-      botH = els.bandS.offsetHeight;
-      sideW = Math.max(els.bandW.offsetWidth, els.bandE.offsetWidth, 40);
-      var ih2 = ch - topH - botH - 8, iw2 = ih2 * MAP.width / MAP.height;
-      for (var it = 0; it < 4; it++) {
-        var maxIw = cw - 2 * (sideW + 10);
-        var useIw = Math.min(iw2, maxIw), useIh = useIw * MAP.height / MAP.width;
-        placeBand(els.bandW, { left: 6, top: topH + 4, width: sideW, height: Math.round(useIh) });
-        placeBand(els.bandE, { right: 6, top: topH + 4, width: sideW, height: Math.round(useIh) });
-        var needW = Math.max(els.bandW.scrollWidth, els.bandE.scrollWidth);
-        if (needW <= sideW + 1) break;
-        sideW = needW + 2;
+      if (ui.showUniNames) {
+        placeBand(els.bandN, { left: 0, top: 0, width: cw });
+        placeBand(els.bandS, { left: 0, bottom: 0, width: cw });
+        placeBand(els.bandW, { left: 6, top: 0, height: ch });
+        placeBand(els.bandE, { right: 6, top: 0, height: ch });
+        topH = els.bandN.offsetHeight;
+        botH = els.bandS.offsetHeight;
+        sideW = Math.max(els.bandW.offsetWidth, els.bandE.offsetWidth, 40);
+        var ih2 = ch - topH - botH - 8, iw2 = ih2 * MAP.width / MAP.height;
+        for (var it = 0; it < 4; it++) {
+          var maxIw = cw - 2 * (sideW + 10);
+          var useIw = Math.min(iw2, maxIw), useIh = useIw * MAP.height / MAP.width;
+          placeBand(els.bandW, { left: 6, top: topH + 4, width: sideW, height: Math.round(useIh) });
+          placeBand(els.bandE, { right: 6, top: topH + 4, width: sideW, height: Math.round(useIh) });
+          var needW = Math.max(els.bandW.scrollWidth, els.bandE.scrollWidth);
+          if (needW <= sideW + 1) break;
+          sideW = needW + 2;
+        }
+        var maxIw2 = cw - 2 * (sideW + 10);
+        var fw2 = Math.min(ih2 * MAP.width / MAP.height, maxIw2);
+        var fh2 = fw2 * MAP.height / MAP.width;
+        inner = {
+          x: Math.round((cw - fw2) / 2),
+          y: Math.round(topH + (ch - topH - botH - fh2) / 2),
+          w: Math.round(fw2), h: Math.round(fh2)
+        };
+        placeBand(els.bandN, { left: 0, top: 0, width: cw, height: topH });
+        placeBand(els.bandS, { left: 0, bottom: 0, width: cw, height: botH });
+        placeBand(els.bandW, { left: Math.max(2, inner.x - sideW - 6), top: inner.y, width: sideW, height: inner.h });
+        placeBand(els.bandE, { right: Math.max(2, inner.x - sideW - 6), top: inner.y, width: sideW, height: inner.h });
+      } else {
+        topH = 0; botH = 0; sideW = 0;
+        var pad = 10;
+        var availW = Math.max(240, cw - pad * 2);
+        var availH = Math.max(220, ch - pad * 2);
+        var fwOff = Math.min(availW, availH * MAP.width / MAP.height);
+        var fhOff = fwOff * MAP.height / MAP.width;
+        inner = {
+          x: Math.round((cw - fwOff) / 2),
+          y: Math.round((ch - fhOff) / 2),
+          w: Math.round(fwOff), h: Math.round(fhOff)
+        };
       }
-      var maxIw2 = cw - 2 * (sideW + 10);
-      var fw2 = Math.min(ih2 * MAP.width / MAP.height, maxIw2);
-      var fh2 = fw2 * MAP.height / MAP.width;
-      inner = {
-        x: Math.round((cw - fw2) / 2),
-        y: Math.round(topH + (ch - topH - botH - fh2) / 2),
-        w: Math.round(fw2), h: Math.round(fh2)
-      };
-      placeBand(els.bandN, { left: 0, top: 0, width: cw, height: topH });
-      placeBand(els.bandS, { left: 0, bottom: 0, width: cw, height: botH });
-      placeBand(els.bandW, { left: Math.max(2, inner.x - sideW - 6), top: inner.y, width: sideW, height: inner.h });
-      placeBand(els.bandE, { right: Math.max(2, inner.x - sideW - 6), top: inner.y, width: sideW, height: inner.h });
     }
 
     els.mapInner.style.left = inner.x + 'px';
@@ -926,6 +972,11 @@
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1 && !gesture.pinch) {
         var dx = e.clientX - gesture.startX, dy = e.clientY - gesture.startY;
+        if (zoom.scale <= 1.001) {
+          // 100% 기본 배율에서는 한 손가락 세로/가로 스와이프가 페이지 스크롤을 가로채지 않게 둠
+          if (!gesture.moved && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) gesture.moved = true;
+          return;
+        }
         if (!gesture.moved && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) gesture.moved = true;
         if (gesture.moved) {
           zoom.tx = gesture.startTx + dx; zoom.ty = gesture.startTy + dy;
@@ -1855,6 +1906,12 @@
       }
     });
 
+    if (els.uniToggleBtn) {
+      els.uniToggleBtn.addEventListener('click', function () {
+        setShowUniNames(!ui.showUniNames);
+      });
+    }
+
     // 지도 제스처(드래그 팬 · 핀치 줌 · 휠) + 확대 버튼 + 구역/이름표 클릭 위임
     bindMapGestures();
 
@@ -1920,6 +1977,7 @@
   function init() {
     buildMap();
     buildBadges();
+    syncUniToggleBtn();
     bindEvents();
     renderAll();
     layoutMap();
@@ -1942,6 +2000,8 @@
       openRankPanel: openRankPanel,
       openSpendModal: openSpendModal,
       closeModal: closeModal,
+      getShowUniNames: function () { return ui.showUniNames; },
+      setShowUniNames: setShowUniNames,
       renderAll: renderAll,
       layoutMap: layoutMap,
       zoomBy: zoomBy,

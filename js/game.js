@@ -207,20 +207,78 @@ window.UnivGame = (function () {
     return s;
   }
 
-  /* ---------------- 저장/불러오기 ---------------- */
+  /* ---------------- 저장/불러오기 (v4·v5·v6 무손실 마이그레이션) ---------------- */
+  var LEGACY_KEYS = ['univ_conquest_state_v6', 'univ_conquest_state_v5', 'univ_conquest_state_v4'];
+
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
   }
+
+  function migrateParsed(parsed) {
+    var base = seedState();
+    base.v = STATE_VERSION;
+    if (parsed.season && typeof parsed.season === 'object') {
+      base.season = Object.assign(base.season, parsed.season);
+    }
+    if (parsed.user && typeof parsed.user === 'object') {
+      base.user = Object.assign(defaultUser(), parsed.user);
+      base.user.daily = Object.assign({ date: kstDate(), roundsUsed: 0, saved: 0 }, parsed.user.daily || {});
+    }
+    if (parsed.schools && typeof parsed.schools === 'object') {
+      Object.keys(base.schools).forEach(function (sid) {
+        if (parsed.schools[sid]) base.schools[sid] = Object.assign(base.schools[sid], parsed.schools[sid]);
+      });
+    }
+    if (parsed.hqs && typeof parsed.hqs === 'object') {
+      HQ_LIST.forEach(function (h) {
+        var oldH = parsed.hqs[h.id];
+        if (oldH && typeof oldH === 'object') {
+          base.hqs[h.id] = {
+            owner: SCHOOLS[oldH.owner] ? oldH.owner : h.schoolId,
+            originalOwner: h.schoolId,
+            shieldUntil: oldH.shieldUntil || null,
+            gauges: (oldH.gauges && typeof oldH.gauges === 'object') ? oldH.gauges : {}
+          };
+        }
+      });
+    }
+    if (parsed.zones && typeof parsed.zones === 'object') {
+      ZONES.forEach(function (z) {
+        var oldZ = parsed.zones[z.id];
+        if (!oldZ && z.id.indexOf('-') > 0) {
+          // v5(25개 구 단위 저장본) → 45구역 마이그레이션: 구 slug로 이전 점령 상태 승계
+          var guSlug = z.id.split('-')[0];
+          if (parsed.zones[guSlug]) oldZ = parsed.zones[guSlug];
+        }
+        if (oldZ && typeof oldZ === 'object') {
+          var owner = (oldZ.owner && SCHOOLS[oldZ.owner]) ? oldZ.owner : null;
+          base.zones[z.id] = {
+            owner: owner,
+            shieldUntil: oldZ.shieldUntil || null,
+            gauges: (oldZ.gauges && typeof oldZ.gauges === 'object') ? oldZ.gauges : {},
+            target: oldZ.target || (owner ? RULES.OWNED_TARGET : RULES.EMPTY_TARGET),
+            captures: oldZ.captures != null ? oldZ.captures : (owner ? 1 : 0)
+          };
+        }
+      });
+    }
+    if (Array.isArray(parsed.feed) && parsed.feed.length) base.feed = parsed.feed.slice(0, 40);
+    if (Array.isArray(parsed.billboard) && parsed.billboard.length) base.billboard = parsed.billboard.slice(0, 10);
+    return base;
+  }
+
   function load() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
+      for (var i = 0; i < LEGACY_KEYS.length; i++) {
+        var key = LEGACY_KEYS[i];
+        var raw = localStorage.getItem(key);
+        if (!raw) continue;
         var parsed = JSON.parse(raw);
-        if (parsed && parsed.v === STATE_VERSION) {
+        if (!parsed || typeof parsed !== 'object') continue;
+        if (key === STORAGE_KEY && parsed.v === STATE_VERSION) {
           state = parsed;
           state.user = Object.assign(defaultUser(), state.user || {});
           state.user.daily = Object.assign({ date: kstDate(), roundsUsed: 0, saved: 0 }, state.user.daily || {});
-          // 구역별 동적 목표(target)·점령 횟수(captures) 누락 보정
           ZONES.forEach(function (z) {
             var zs = state.zones[z.id];
             if (!zs) {
@@ -233,6 +291,11 @@ window.UnivGame = (function () {
           ensureDaily();
           return state;
         }
+        // v4/v5 등 이전 버전 데이터 → 무손실 마이그레이션 후 v6에 저장
+        state = migrateParsed(parsed);
+        ensureDaily();
+        persist();
+        return state;
       }
     } catch (e) { /* fall through to seed */ }
     state = seedState();

@@ -215,6 +215,54 @@ async () => {
   }
   ok('quiz unique >= 2000 per tier (easy/mid/hard)', allQ.ok && allQ.unique.easy >= 2000 && allQ.unique.mid >= 2000 && allQ.unique.hard >= 2000, allQ.unique);
 
+  // 11b) 교대 수열(×2, +k) 정답 검산 + 최근 출제 이력(60개) localStorage 유지 + 연속 중복 방지
+  window.QuizBank.clearRecent();
+  let altChecked = 0, altBad = 0;
+  for (let i = 0; i < 400; i++) {
+    const q = window.QuizBank.makeQuestion('hard', 'puzzle', []);
+    if (q.tip && /×2, \+\d+ 교대/.test(q.tip)) {
+      altChecked++;
+      const m = q.prompt.match(/(\d+(?:,\s*\d+)+),\s*\?/);
+      const km = q.tip.match(/\+(\d+)\s*교대/);
+      if (m && km) {
+        const nums = m[1].split(',').map(x => Number(x.trim()));
+        const addK = Number(km[1]);
+        const expected = nums[nums.length - 1] + addK;
+        if (Number(q.options[q.answer]) !== expected) altBad++;
+      }
+    }
+  }
+  ok('alternating sequence (x2, +k) math 100% accurate', altChecked > 0 && altBad === 0, { checked: altChecked, bad: altBad });
+  window.QuizBank.clearRecent();
+  const rA = window.QuizBank.makeRound('mid');
+  const rB = window.QuizBank.makeRound('mid');
+  const prompts6 = [...rA.questions, ...rB.questions].map(q => q.prompt);
+  const recentSaved = JSON.parse(localStorage.getItem('univ_conquest_recent_q_v1') || '[]');
+  ok('recent quiz history persisted & no duplicate across 2 rounds', new Set(prompts6).size === 6 && recentSaved.length >= 6, { unique: new Set(prompts6).size, saved: recentSaved.length });
+
+  // 11c) localStorage v4/v5 -> v6 마이그레이션(진행상황 보존) 검증
+  localStorage.removeItem('univ_conquest_state_v6');
+  localStorage.removeItem('univ_conquest_state_v5');
+  localStorage.setItem('univ_conquest_state_v4', JSON.stringify({
+    version: 4,
+    user: { kakao: true, nickname: '마이그유저', verified: true, mySchool: 'yonsei', balance: 275, pendingPoints: 0 },
+    zones: { gangnam: { owner: 'yonsei', gauges: {}, shieldUntil: null, target: 200 } }
+  }));
+  G.load();
+  const mig4 = G.getState();
+  ok('v4->v6 migration preserves user & zones', mig4.user.kakao && mig4.user.nickname === '마이그유저' && mig4.user.balance === 275 && mig4.user.mySchool === 'yonsei' && mig4.zones.gangnam.owner === 'yonsei', { bal: mig4.user.balance, owner: mig4.zones.gangnam.owner });
+
+  localStorage.removeItem('univ_conquest_state_v6');
+  localStorage.removeItem('univ_conquest_state_v4');
+  localStorage.setItem('univ_conquest_state_v5', JSON.stringify({
+    version: 5,
+    user: { kakao: true, nickname: '브이5유저', verified: false, mySchool: 'korea', balance: 180, pendingPoints: 20 },
+    zones: { seodaemun: { owner: 'korea', gauges: {}, shieldUntil: null, target: 300 } }
+  }));
+  G.load();
+  const mig5 = G.getState();
+  ok('v5->v6 migration preserves user & maps gu slug', mig5.user.kakao && mig5.user.balance === 180 && mig5.user.pendingPoints === 20 && mig5.zones['seodaemun-yonsei'].owner === 'korea', { bal: mig5.user.balance, seodaemunOwner: mig5.zones['seodaemun-yonsei'].owner });
+
   // 12) 데모 초기화
   G.resetDemo();
   ok('reset demo back to seed', G.getState().zones.gangnam.owner === null && G.getState().user.kakao === false);

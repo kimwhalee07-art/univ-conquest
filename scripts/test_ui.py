@@ -157,6 +157,21 @@ with sync_playwright() as p:
     st = page.evaluate("(()=>{const s=UnivGame.getState(); return {owner:s.zones.gangnam.owner, bal:s.user.balance, target:UnivGame.landTarget('gangnam'), shield:UnivGame.zoneShieldLeft('gangnam')>0}})()")
     ok("UI attack captures gangnam & next target=200", st["owner"] == "yonsei" and st["bal"] == 110 and st["target"] == 200 and st["shield"], st)
     ok("capture toast/billboard visible", page.locator(".capture-pop").count() >= 1 or page.locator(".toast").count() >= 1)
+    # 새로고침 후 진행상황(보유 포인트·점령·학교) 유지 확인
+    page.reload(wait_until="networkidle")
+    page.wait_for_timeout(500)
+    st_re = page.evaluate("(()=>{const s=UnivGame.getState(); return {owner:s.zones.gangnam.owner, bal:s.user.balance, my:s.user.mySchool}})()")
+    ok("reload preserves balance & captured zone", st_re["owner"] == "yonsei" and st_re["bal"] == 110 and st_re["my"] == "yonsei", st_re)
+    # 대학 이름 ON/OFF 토글 & 새로고침 유지 확인 (데스크톱)
+    ok("desktop uniToggleBtn default ON", page.inner_text("#uniToggleBtn").endswith("ON") and page.evaluate("UnivApp.getShowUniNames() === true"))
+    page.click("#uniToggleBtn")
+    page.wait_for_timeout(200)
+    ok("desktop uniToggleBtn OFF hides badge bands", page.inner_text("#uniToggleBtn").endswith("OFF") and page.evaluate("['bandN','bandS','bandW','bandE'].every(id => document.getElementById(id).style.display === 'none')"))
+    page.reload(wait_until="networkidle")
+    page.wait_for_timeout(450)
+    ok("desktop uniToggleBtn OFF persists after reload", page.evaluate("UnivApp.getShowUniNames() === false") and page.inner_text("#uniToggleBtn").endswith("OFF"))
+    page.click("#uniToggleBtn")
+    page.wait_for_timeout(200)
     ok("desktop console errors 0", len(errs) == 0, errs[:3])
     ctx.close()
 
@@ -191,10 +206,32 @@ with sync_playwright() as p:
     ok("mobile tap on clash cluster unfolds gu view", page.evaluate("document.getElementById('guFocusView').classList.contains('open')"), page.inner_text("#guFocusTitle"))
     page.tap("#guBackBtn")
     page.wait_for_timeout(250)
-    # 모바일 하단 고정 문제풀기 + 실제 10초 시간 초과 대기 검증
+    # 모바일 지도 여백 + touch-action: pan-y + 대학 이름 ON/OFF 버튼 터치 타깃 >= 44px 검증
+    mob_map = page.evaluate("""(() => {
+      const f = document.getElementById('mapFrame');
+      const r = f.getBoundingClientRect();
+      const ta = getComputedStyle(f).touchAction;
+      const tb = document.getElementById('uniToggleBtn').getBoundingClientRect();
+      return { left: r.left, rightGap: window.innerWidth - r.right, touchAction: ta, toggleH: tb.height };
+    })()""")
+    ok("mobile map has side margins & pan-y touchAction", mob_map["left"] >= 20 and mob_map["rightGap"] >= 20 and "pan-y" in mob_map["touchAction"], mob_map)
+    ok("mobile uniToggleBtn touch target >= 44px", mob_map["toggleH"] >= 44, mob_map["toggleH"])
+    page.tap("#uniToggleBtn")
+    page.wait_for_timeout(250)
+    ok("mobile uniToggleBtn toggles OFF & hides badges", page.evaluate("UnivApp.getShowUniNames() === false && document.getElementById('bandN').style.display === 'none'"))
+    page.tap("#uniToggleBtn")
+    page.wait_for_timeout(250)
+    # 모바일 하단 고정 문제풀기 + 정중앙 배치 + 실제 10초 시간 초과 대기 검증
     page.click("#quizBtnMobile")
     page.wait_for_timeout(400)
     ok("mobile quiz modal opens", page.locator(".diff-card").count() == 3)
+    m_pos = page.evaluate("""(() => {
+      const r = document.getElementById('modal').getBoundingClientRect();
+      const cy = r.top + r.height / 2;
+      const vcy = window.innerHeight / 2;
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), cy: Math.round(cy), vcy: Math.round(vcy), diff: Math.round(Math.abs(cy - vcy)) };
+    })()""")
+    ok("mobile quiz modal is dead-center vertically", m_pos["diff"] <= 40, m_pos)
     page.click('.diff-card[data-diff="easy"]')
     page.wait_for_selector('.quiz-q', timeout=7000)
     # 10초 시간 초과까지 대기 → 오답·정답표시·[다음 문제] 대기(자동 넘김 X)
