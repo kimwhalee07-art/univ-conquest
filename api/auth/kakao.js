@@ -3,7 +3,7 @@
  * GET /api/auth/kakao
  *   → https://kauth.kakao.com/oauth/authorize 로 302 리다이렉트
  * 환경변수: KAKAO_REST_API_KEY, KAKAO_REDIRECT_URI(선택)
- * 카카오 개발자 콘솔(앱 캠팟 1579090) → 플랫폼 키 → REST API 키
+ * 카카오 개발자 콘솔(앱 대학점령 1703899) → 플랫폼 키 → REST API 키
  *   리다이렉트 URI 에 https://univ-conquest.vercel.app/api/auth/kakao-callback 등록됨.
  */
 'use strict';

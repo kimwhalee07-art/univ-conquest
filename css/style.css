@@ -44,7 +44,7 @@ body{
   -webkit-font-smoothing:antialiased;
 }
 @media (min-width: 981px){
-  body{height:100vh; overflow:hidden;}
+  body{height:100vh; height:100dvh; overflow:hidden;}
 }
 button{font-family:inherit; color:inherit; cursor:pointer;}
 b{font-weight:700;}
@@ -177,6 +177,7 @@ b{font-weight:700;}
   padding:12px 18px 18px;
   max-width:1680px; margin:0 auto;
   height:calc(100vh - 127px);
+  height:calc(100dvh - 127px);
   min-height:0;
 }
 .map-stage{
@@ -1035,4 +1036,81 @@ b{font-weight:700;}
   .zbtn{width:30px; height:30px; font-size:16px;}
   .zoom-level{font-size:7.5px; padding:3px 4px; min-width:34px;}
   .uni-toggle-btn{font-size:11.5px; padding:5px 7px;}
+}
+
+/* =========================================================
+   데스크톱 · 아이패드 가로(≥981px) — 한 화면 피팅
+   - body 를 flex 컬럼으로 두고 헤더/레이아웃/푸터가 뷰포트 높이를 정확히 나눠 갖는다.
+   - 100dvh 로 iPad Safari 탭바·툴바가 보이는 실제 보이는 높이에 맞춘다(구형 브라우저는 100vh 폴백).
+   ========================================================= */
+@media (min-width: 981px){
+  html{height:100%;}
+  body{height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; min-height:0;}
+  .topbar{flex:0 0 auto;}
+  .layout{flex:1 1 auto; height:auto; width:100%; min-height:0;}
+  .site-footer{flex:0 0 auto;}
+}
+
+/* 아이패드 가로 · 중간 폭/낮은 높이(1024×768 · 1180×820 · 1194×834 · Safari 탭바 표시 ~700px) 컴팩트 */
+@media (min-width: 981px) and (max-width: 1280px), (min-width: 981px) and (max-height: 860px){
+  .topbar-row{padding:6px 14px 5px; gap:10px;}
+  .brand{gap:7px;}
+  .brand-icon{font-size:25px;}
+  .brand-name{font-size:22px;}
+  .brand-sub{font-size:7px; margin-top:3px;}
+  .season-chip{padding:4px 9px; gap:7px; max-width:520px; box-shadow:2px 2px 0 var(--line);}
+  .season-ico{font-size:16px;}
+  .season-title{font-size:12.5px;}
+  .season-sub{font-size:10px;}
+  .season-timer{font-size:11px; padding:4px 6px;}
+  .top-actions{gap:6px;}
+  .top-actions .pbtn{padding:6px 10px; font-size:12.5px; box-shadow:3px 3px 0 var(--line);}
+  .help-btn .help-q{width:16px; height:16px; font-size:8px;}
+  .billboard{height:26px;}
+  .billboard-label{padding:0 10px; font-size:11.5px;}
+  .billboard-track{font-size:12px; gap:56px;}
+
+  .layout{grid-template-columns:minmax(0,1fr) 300px; gap:10px; padding:8px 12px 6px;}
+  .map-stage{padding:6px 6px 2px; box-shadow:4px 4px 0 rgba(43,37,32,.85);}
+  .map-toolbar{padding:0 3px 4px; gap:6px; flex-wrap:nowrap;}
+  .map-legend{font-size:10.5px; gap:4px 8px; flex-wrap:nowrap;}
+  .dot{width:8px; height:8px;}
+  .uni-toggle-btn{min-height:28px; padding:4px 8px; font-size:11.5px; box-shadow:2px 2px 0 var(--line);}
+  .map-hint{font-size:10.5px; padding:2px 4px 0; line-height:1.3;}
+  .badge-band{gap:4px;}
+  .uni-badge{height:26px; font-size:12px; padding:0 6px 0 0; gap:3px; box-shadow:2px 2px 0 rgba(43,37,32,.65);}
+  .uni-badge .ub-strip{width:7px;}
+  .zbtn{width:32px; height:32px; font-size:17px; box-shadow:2px 2px 0 var(--line);}
+  .zoom-controls{gap:4px;}
+  .zoom-level{font-size:7px; padding:3px 0;}
+
+  .sidebar{gap:8px;}
+  .big-quiz-btn{min-height:46px; padding:6px 10px; gap:8px;}
+  .quiz-ico{font-size:18px;}
+  .quiz-main{font-size:15px;}
+  .quiz-sub{font-size:10.5px;}
+  .play-meta{margin-top:3px; font-size:10.5px; line-height:1.35;}
+  .panel{padding:8px 10px; box-shadow:3px 3px 0 var(--line);}
+  .panel-title{margin-bottom:5px; font-size:12px;}
+  .panel-title small{font-size:10.5px;}
+  .me-top{gap:7px;}
+  .me-badge{width:34px; height:34px; font-size:11.5px; box-shadow:1px 1px 0 var(--line);}
+  .me-badge.empty{font-size:16px;}
+  .me-name{font-size:14px;}
+  .me-status{font-size:10.5px;}
+  .me-points{margin-top:5px;}
+  .me-points .num{font-size:17px;}
+  .me-points .unit{font-size:11px;}
+  .me-points .trial{font-size:10.5px;}
+  .me-bars{margin-top:6px; gap:5px;}
+  .mini-stat{padding:3px 5px;}
+  .mini-stat .k{font-size:10px;}
+  .mini-stat .v{font-size:11.5px;}
+  .me-actions{margin-top:6px; gap:5px;}
+  .me-actions .pbtn{padding:5px 8px; font-size:11.5px; box-shadow:2px 2px 0 var(--line);}
+  .feed-list{gap:5px;}
+  .feed-list li{padding:5px 6px; font-size:11.5px; line-height:1.35;}
+  .feed-list .ft{font-size:10px;}
+  .ad-slot-box{min-height:40px; padding:4px 8px; font-size:10.5px;}
+  .site-footer{height:22px; font-size:10.5px; gap:2px 6px;}
 }

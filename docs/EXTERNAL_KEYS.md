@@ -7,25 +7,25 @@
 
 | 환경변수 | 값 출처 | 메모 |
 |---|---|---|
-| `KAKAO_REST_API_KEY` | 카카오 디벨로퍼스 앱 「캠팟」(ID 1579090) → 플랫폼 키 → REST API 키 | 서버 전용 |
+| `KAKAO_REST_API_KEY` | 카카오 디벨로퍼스 앱 「대학점령」(ID 1703899) → 플랫폼 키 → REST API 키 | 서버 전용 |
 | `KAKAO_CLIENT_SECRET` | 위 앱 → REST API 키 → 카카오 로그인 클라이언트 시크릿(활성) | 토큰 교환 시 필수 |
-| `KAKAO_REDIRECT_URI` | `https://univ-conquest.vercel.app/api/auth/kakao-callback` | 카카오 콘솔 JS 키·REST 키 양쪽에 등록됨 |
+| `KAKAO_REDIRECT_URI` | `https://univ-conquest.vercel.app/api/auth/kakao-callback` | 카카오 콘솔 REST 키에 등록됨 |
 | `SESSION_SECRET` | 32바이트 랜덤 hex | `uc_session` 쿠키 HMAC 서명 |
 | `OTP_SECRET` | 32바이트 랜덤 hex | `uc_otp` OTP 해시·서명 |
 | `RESEND_API_KEY` | Resend → API Keys → `univ-conquest`(권한 Sending access) | 학교메일 OTP 발송 |
 | `MAIL_FROM` | `대학점령 <no-reply@mail.bossmargin.kr>` | Resend verified 도메인 |
 
-키 값은 Pickle vault(`KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `UNIV_SESSION_SECRET`, `OTP_SECRET`, `RESEND_API_KEY`)에 보관.
+키 값은 Pickle vault(`UNIV_KAKAO_REST_API_KEY`, `UNIV_KAKAO_CLIENT_SECRET`, `UNIV_SESSION_SECRET`, `OTP_SECRET`, `RESEND_API_KEY`)에 보관.
+(2026-12-21: 기존 「캠팟」 앱 1579090은 그대로 두고, 동의 화면에 「대학점령」이 뜨도록 전용 앱을 새로 만들어 키를 교체함)
 
 ## 1. 카카오 로그인 (live)
 
-- 앱: 「캠팟」(이전 이름 `yonsei`) · 앱 ID **1579090** · Owner 민우(카카오계정 minwoo183183@gmail.com)
-- 설정: 카카오 로그인 **사용 ON**, OpenID Connect ON, 동의항목 `profile_nickname`·`profile_image`(필수).
+- 앱: 「대학점령」 · 앱 ID **1703899** · Owner 민우(카카오계정 minwoo183183@gmail.com) · 카테고리 엔터테인먼트 · 대표 도메인 `https://univ-conquest.vercel.app`
+  - 2026-12-21 신규 생성. 기존 「캠팟」(1579090)은 다른 서비스용으로 그대로 유지.
+- 설정: 카카오 로그인 **사용 ON**, 동의항목 `profile_nickname`·`profile_image`(필수).
   - `account_email`은 비즈 앱이 아니어서 권한 없음 → 이메일은 학교메일 인증에서 별도 수집.
-- 등록 도메인/URI (JavaScript 키 5694065):
-  - JS SDK 도메인: `https://univ-conquest.vercel.app` 추가(기존 캠팟·연세허브 유지)
-  - 리다이렉트 URI: `https://univ-conquest.vercel.app/api/auth/kakao-callback` 추가(기존 유지)
-- REST API 키(5694066)에도 같은 리다이렉트 URI 등록.
+- REST API 키에 리다이렉트 URI `https://univ-conquest.vercel.app/api/auth/kakao-callback` 등록.
+- 클라이언트 시크릿: 활성(키 발급 시 기본 ON).
 - 흐름:
   1. `GET /api/auth/kakao` → `state` 쿠키(`uc_oauth_state`) 심고 `kauth.kakao.com/oauth/authorize`로 302
   2. 카카오 로그인·동의 → `GET /api/auth/kakao-callback?code&state`

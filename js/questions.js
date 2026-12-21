@@ -1,6 +1,6 @@
 /* =========================================================
    대학점령 문제 은행 — 문제당 10초 · 3문제, 4개 장르 혼합, 전 문항 4지선다
-   - 명확한 난이도 계단: 하(10P 입문) < 중(20P 집중) < 상(30P 변별력 고난도)
+   - 난이도 계단(2026-12-21 재편): 하(10P)=기존 중 수준, 중(20P)=기존 상 수준, 상(30P)=신규 고난도
    - 각 단계별(하·중·상) 2,000개 이상 고유 개별 문제 생성 가능
      (사칙연산·비율/퍼센트·시간/속력/거리·날짜/요일·도형/넓이/각도·경우의 수/확률·
       수열/규칙/문자추론·논리 함정·어문 규정/외래어/사자성어·경제/역사/과학/지리/IT/시사)
@@ -282,51 +282,7 @@ window.QuizBank = (function () {
   function makeArith(diff) {
     var a, b, c, d, ans, prompt, traps = [], suffix = '', sub = '10초 안에 정확히 계산하라!';
     if (diff === 'easy') {
-      // 하(10P): 입문 — 10초 안에 부담 없이 풀리는 기본 사칙연산 · 퍼센트 · 거리 · 넓이
-      var t = rint(1, 7);
-      if (t === 1) {
-        a = rint(12, 89); b = rint(11, 89);
-        ans = a + b; prompt = a + ' + ' + b + ' = ?';
-        traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 1, ans - 1];
-      } else if (t === 2) {
-        a = rint(41, 99); b = rint(11, Math.min(49, a - 10));
-        ans = a - b; prompt = a + ' − ' + b + ' = ?';
-        traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 1, ans - 1];
-      } else if (t === 3) {
-        a = rint(11, 29); b = rint(3, 9);
-        ans = a * b; prompt = a + ' × ' + b + ' = ?';
-        traps = [ans + b, ans - b, ans + 10, ans - 10, ans + 2];
-      } else if (t === 4) {
-        d = rint(3, 9); b = rint(6, 24); a = d * b;
-        ans = b; prompt = a + ' ÷ ' + d + ' = ?';
-        traps = [ans + 1, ans - 1, ans + 2, ans - 2, ans + 3, ans + 10];
-      } else if (t === 5) {
-        var p = pick([5, 10, 15, 20, 25, 30, 40, 50, 60, 75]);
-        var base = rint(2, 40) * 20;
-        ans = Math.round(base * p / 100);
-        prompt = fmt(base) + '의 ' + p + '% = ?';
-        traps = [ans + 10, ans - 10, ans + 5, ans - 5, ans * 2];
-      } else if (t === 6) {
-        a = pick([24, 30, 32, 36, 40, 45, 48, 50, 54, 60, 64, 70, 72, 75, 80, 90, 96, 100, 108, 110, 120]);
-        b = rint(2, 9);
-        ans = a * b; suffix = 'km';
-        prompt = '시속 ' + a + 'km로 ' + b + '시간 이동한 거리는?';
-        traps = [ans + a, ans - a, ans + 20, ans - 20, ans + 10];
-      } else {
-        a = rint(4, 24); b = rint(3, 20);
-        if (cryptoRand() < 0.5) {
-          ans = a * b;
-          prompt = '가로 ' + a + ', 세로 ' + b + '인 직사각형의 넓이는?';
-          traps = [(a + b) * 2, ans + a, ans - b, ans + 4, ans - 4];
-        } else {
-          ans = (a + b) * 2;
-          prompt = '가로 ' + a + ', 세로 ' + b + '인 직사각형의 둘레는?';
-          traps = [a + b, a * b, ans + 2, ans - 2, ans + 4];
-        }
-      }
-      return { genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice', prompt: prompt, sub: sub, options: null, answer: 0, tip: '', _ans: ans, _traps: traps, _suffix: suffix, _subType: 'arith-easy-k' + t };
-    } else if (diff === 'mid') {
-      // 중(20P): 집중해야 풀리는 2단계 복합 연산 · 두 자리 곱셈 · 나눗셈 결합 · 할인 역산 · 도형
+      // 하(10P) — 기존 중(20P) 문제 수준: 집중해야 풀리는 2단계 복합 연산 · 두 자리 곱셈 · 나눗셈 결합 · 할인 역산 · 도형
       var t2 = rint(1, 8);
       if (t2 === 1) {
         a = rint(11, 29); b = rint(4, 9); c = rint(12, 60);
@@ -373,9 +329,10 @@ window.QuizBank = (function () {
         prompt = '시속 ' + spd + 'km로 ' + mins + '분 이동한 거리는?';
         traps = [ans + 10, ans - 10, ans + 15, ans - 15, ans + 20];
       }
-      return { genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice', prompt: prompt, sub: sub, options: null, answer: 0, tip: '', _ans: ans, _traps: traps, _suffix: suffix, _subType: 'arith-mid-k' + t2 };
-    } else {
-      // 상(30P): 10초 변별력 고난도 — 복합 사칙 · 두 자리 나눗셈 · 역산 · 제곱차 · 중복 할인 · 조합
+      return { genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice', prompt: prompt, sub: sub, options: null, answer: 0, tip: '', _ans: ans, _traps: traps, _suffix: suffix, _subType: 'arith-easy-k' + t2 };
+
+    } else if (diff === 'mid') {
+      // 중(20P) — 기존 상(30P) 문제 수준: 10초 변별력 고난도 — 복합 사칙 · 두 자리 나눗셈 · 역산 · 제곱차 · 중복 할인 · 조합
       var t3 = rint(1, 7);
       if (t3 === 1) {
         a = rint(17, 39); b = rint(12, 19); c = rint(55, 185);
@@ -433,7 +390,144 @@ window.QuizBank = (function () {
           traps = [hn * (hn - 1), ans + hn, ans - 2, ans + 3, hn * 2];
         }
       }
+      return { genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice', prompt: prompt, sub: sub, options: null, answer: 0, tip: '', _ans: ans, _traps: traps, _suffix: suffix, _subType: 'arith-mid-k' + t3 };
+
+    } else {
+      // 상(30P): 고난도 — 3항 복합 연산·역산·복합 비율·할인+부가세·이중 할인·거속시(터널 통과)·농도·경우의 수·주기 나머지·분수 혼합·평균 역산
+      var t3 = rint(1, 11);
+      if (t3 === 1) {
+        a = rint(12, 29); b = rint(4, 9); c = rint(12, 29); d = rint(3, 9);
+        ans = a * b + c * d; prompt = a + ' × ' + b + ' + ' + c + ' × ' + d + ' = ?';
+        traps = [ans + 10, ans - 10, ans + 20, ans - 20, a * b - c * d, ans + 2, ans - 2];
+      } else if (t3 === 2) {
+        // (□ + a) × b = c 역산
+        var xh2 = rint(11, 45), ah2 = rint(4, 30), bh2 = rint(4, 9);
+        var ch2 = (xh2 + ah2) * bh2;
+        ans = xh2; prompt = '(□ + ' + ah2 + ') × ' + bh2 + ' = ' + fmt(ch2) + '일 때 □는?';
+        traps = [ans + ah2, Math.max(1, ans - ah2), ch2 / bh2, ans + bh2, ans - 1, ans + 1];
+      } else if (t3 === 3) {
+        // 복합 비율: 어떤 수의 p1%가 v일 때 그 수의 p2%는?
+        var Nh3 = rint(10, 50) * 200;
+        var ph1 = pick([10, 15, 20, 25, 30, 40, 50]);
+        var vh1 = Nh3 * ph1 / 100;
+        var ph2 = pick([5, 10, 15, 20, 25, 35, 45, 60, 75]);
+        while (ph2 === ph1) ph2 = pick([5, 10, 15, 20, 25, 35, 45, 60, 75]);
+        ans = Nh3 * ph2 / 100;
+        prompt = '어떤 수의 ' + ph1 + '%가 ' + fmt(vh1) + '일 때, 그 수의 ' + ph2 + '%는?';
+        traps = [Math.round(vh1 * (100 + ph2) / 100), ans + vh1, Math.max(1, ans - vh1), Nh3 - vh1, ans + 10, ans - 10];
+      } else if (t3 === 4) {
+        if (cryptoRand() < 0.5) {
+          // 할인 + 부가세 10%
+          var dh4 = pick([10, 15, 20, 25, 30, 40]);
+          var oh4 = rint(15, 95) * 1000;
+          var sh4 = oh4 * (100 - dh4) / 100;
+          ans = sh4 + sh4 / 10;
+          prompt = '정가 ' + fmt(oh4) + '원인 물건을 ' + dh4 + '% 할인한 뒤, 할인가에 부가세 10%를 더하면 최종 가격은?';
+          traps = [sh4, oh4 + oh4 / 10, Math.round(ans * 1.1), sh4 - oh4 * dh4 / 100, ans + 1000, ans - 1000];
+        } else {
+          // 부가세 포함가 → 공급가액 역산
+          var su4 = rint(20, 180) * 1100;
+          ans = su4; suffix = '원';
+          prompt = '부가세 10%를 포함한 가격이 ' + fmt(Math.round(su4 * 1.1)) + '원일 때, 부가세를 제외한 공급가액은?';
+          traps = [Math.round(su4 * 0.9), Math.round(su4 * 1.1), su4 + 1000, su4 - 1000, su4 + 2000];
+        }
+      } else if (t3 === 5) {
+        // 이중 할인: d1% 할인 후 다시 d2% 추가 할인 → 총 할인율
+        var d15 = pick([10, 15, 20, 25, 30, 40, 50]);
+        var d25 = pick([10, 15, 20, 25, 30, 40, 50]);
+        var tries5 = 0;
+        while ((d25 === d15 || ((100 - d15) * (100 - d25)) % 100 !== 0) && tries5++ < 60) d25 = pick([10, 15, 20, 25, 30, 40, 50]);
+        if (d25 === d15 || ((100 - d15) * (100 - d25)) % 100 !== 0) { d15 = 20; d25 = 30; }
+        ans = 100 - (100 - d15) * (100 - d25) / 100; suffix = '%';
+        prompt = '정가에서 ' + d15 + '% 할인한 뒤, 할인가에서 다시 ' + d25 + '%를 추가 할인한다. 총 할인율은?';
+        traps = [d15 + d25, Math.max(1, d15 + d25 - 5), ans + 5, Math.max(1, ans - 5), ans + 10, ans - 10];
+      } else if (t3 === 6) {
+        // 거속시: 기차가 터널을 완전히 통과하는 시간
+        var tv6 = pick([36, 54, 72, 90]);
+        var tms6 = tv6 * 1000 / 3600;
+        var tl6 = rint(10, 30) * 10, tt6 = rint(4, 16) * 50;
+        var tries6 = 0;
+        while ((tl6 + tt6) % tms6 !== 0 && tries6++ < 60) tt6 += 50;
+        if ((tl6 + tt6) % tms6 !== 0) { tv6 = 72; tms6 = 20; tl6 = 200; tt6 = 200; }
+        ans = (tl6 + tt6) / tms6; suffix = '초';
+        prompt = '길이 ' + tl6 + 'm인 기차가 시속 ' + tv6 + 'km로 길이 ' + tt6 + 'm인 터널을 완전히 통과하는 데 걸리는 시간은?';
+        traps = [tt6 / tms6, ans + 5, ans - 5, ans + 2, ans - 2, ans + 10];
+      } else if (t3 === 7) {
+        if (cryptoRand() < 0.55) {
+          // 소금물 혼합
+          var a7h = pick([5, 10, 15, 20, 25, 30]);
+          var b7h = a7h + pick([5, 10, 15, 20, 25]);
+          if (b7h > 50) b7h = a7h + 10;
+          var k7h = pick([2, 3, 4]);
+          var tries7 = 0;
+          while ((k7h * a7h + b7h) % (k7h + 1) !== 0 && tries7++ < 60) { b7h = a7h + pick([5, 10, 15, 20, 25]); if (b7h > 50) b7h = a7h + 10; }
+          if ((k7h * a7h + b7h) % (k7h + 1) !== 0) { a7h = 10; b7h = 20; k7h = 2; }
+          var m7ha = 100 * k7h, m7hb = 100;
+          ans = (a7h * m7ha + b7h * m7hb) / (m7ha + m7hb); suffix = '%';
+          prompt = a7h + '% 소금물 ' + m7ha + 'g과 ' + b7h + '% 소금물 ' + m7hb + 'g을 섞으면 농도는 몇 %?';
+          traps = [Math.round((a7h + b7h) / 2), ans + 5, ans - 5, ans + 2, ans - 2, Math.max(1, ans - 3)];
+        } else {
+          // 증발: a% 소금물 m g을 b%로 진하게 하려면 증발시킬 물의 양
+          var a7e = pick([10, 15, 20, 25]);
+          var b7e = a7e + pick([10, 20]);
+          var m7e = rint(10, 60) * 100;
+          var tries7e = 0;
+          while ((m7e * a7e) % b7e !== 0 && tries7e++ < 40) m7e -= 100;
+          if ((m7e * a7e) % b7e !== 0) m7e = 100 * b7e;
+          var salt7 = m7e * a7e / 100;
+          var final7 = salt7 * 100 / b7e;
+          ans = m7e - final7; suffix = 'g';
+          prompt = a7e + '% 소금물 ' + m7e + 'g을 ' + b7e + '% 소금물로 만들려면 증발시켜야 하는 물의 양은?';
+          traps = [final7, ans + 50, ans - 50, ans + 100, ans - 100, Math.round(m7e * (b7e - a7e) / 100)];
+        }
+      } else if (t3 === 8) {
+        if (cryptoRand() < 0.5) {
+          var n8h = rint(5, 10), k8h = rint(2, 3);
+          if (k8h >= n8h) k8h = 2;
+          var c8h = 1, i8h;
+          for (i8h = 0; i8h < k8h; i8h++) c8h = c8h * (n8h - i8h) / (i8h + 1);
+          ans = c8h; suffix = '가지';
+          prompt = n8h + '명 중 ' + k8h + '명을 뽑는 경우의 수는?';
+          traps = [c8h * k8h, c8h * (k8h + 1), c8h + n8h, c8h - n8h, n8h * k8h];
+        } else {
+          var m8h = rint(3, 9), w8h = rint(3, 9);
+          ans = m8h * w8h; suffix = '가지';
+          prompt = '남학생 ' + m8h + '명, 여학생 ' + w8h + '명 중 남녀 대표를 각 1명씩 뽑는 경우의 수는?';
+          traps = [m8h + w8h, m8h * w8h * 2, m8h * (m8h - 1) / 2 + w8h * (w8h - 1) / 2, m8h + w8h + 2, ans + m8h, ans - w8h];
+        }
+      } else if (t3 === 9) {
+        // 1~N 중 m으로 나누면 r이 남는 수의 개수
+        var mm9h = pick([3, 4, 5, 6, 7]);
+        var r9h = rint(1, mm9h - 1);
+        var n9h = rint(30, 200);
+        ans = n9h >= r9h ? Math.floor((n9h - r9h) / mm9h) + 1 : 0; suffix = '개';
+        prompt = '1부터 ' + n9h + '까지의 자연수 중 ' + mm9h + '으로 나누면 ' + r9h + '이 남는 수는 모두 몇 개?';
+        traps = [Math.floor(n9h / mm9h), Math.floor(n9h / mm9h) + 1, ans + 1, ans - 1, ans + 2];
+      } else if (t3 === 10) {
+        // 분수 혼합: (1/d1 ± 1/d2) × L
+        var fDh = pick([[2, 3], [2, 5], [3, 4], [3, 5], [4, 5], [3, 6], [4, 6], [5, 6], [4, 8], [6, 8]]);
+        var fD1h = fDh[0], fD2h = fDh[1];
+        var x10h = fD1h, y10h = fD2h, t10h;
+        while (y10h) { t10h = x10h % y10h; x10h = y10h; y10h = t10h; }
+        var lcm10h = fD1h * fD2h / x10h;
+        var L10h = lcm10h * rint(1, 4);
+        var plus10h = cryptoRand() < 0.65;
+        ans = (L10h / fD1h) + (plus10h ? (L10h / fD2h) : -(L10h / fD2h));
+        if (ans <= 0) { plus10h = true; ans = (L10h / fD1h) + (L10h / fD2h); }
+        prompt = '(1/' + fD1h + ' ' + (plus10h ? '+' : '−') + ' 1/' + fD2h + ') × ' + L10h + ' = ?';
+        traps = [(L10h / fD1h) * 2, (L10h / fD2h) * 2, plus10h ? ans - (L10h / fD2h) : ans + (L10h / fD2h), ans + 2, ans - 2, ans + 1];
+      } else {
+        // 세 수의 평균 역산: 평균 A, 두 수 x·y → 나머지 수
+        var avg11 = rint(55, 95), x11 = rint(20, 85), y11 = rint(20, 85);
+        ans = 3 * avg11 - x11 - y11;
+        var tries11 = 0;
+        while ((ans <= 0 || ans === x11 || ans === y11) && tries11++ < 40) { avg11 = rint(55, 95); x11 = rint(20, 85); y11 = rint(20, 85); ans = 3 * avg11 - x11 - y11; }
+        if (ans <= 0 || ans === x11 || ans === y11) { avg11 = 60; x11 = 40; y11 = 50; ans = 90; }
+        prompt = '세 수의 평균이 ' + avg11 + '이고 두 수가 ' + x11 + ', ' + y11 + '일 때 나머지 한 수는?';
+        traps = [avg11 - x11 - y11, 3 * avg11 - x11, 3 * avg11 - y11, ans + 10, ans - 10, ans + 5];
+      }
       return { genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice', prompt: prompt, sub: sub, options: null, answer: 0, tip: '', _ans: ans, _traps: traps, _suffix: suffix, _subType: 'arith-hard-k' + t3 };
+
     }
   }
   function finalizeNum(q) {
@@ -453,37 +547,6 @@ window.QuizBank = (function () {
 
   var LOGIC = {
     easy: [
-      { q: '달리기에서 2등을 추월하면 나는 몇 등일까?', opts: ['2등', '1등', '3등', '4등'], tip: '2등 자리를 차지하므로 2등' },
-      { q: '100m 직선 길 한쪽에 10m 간격으로(양 끝 포함) 나무를 심으면?', opts: ['11그루', '10그루', '9그루', '12그루'], tip: '100÷10+1 = 11그루' },
-      { q: '연못 수련이 매일 2배로 커져 20일째 가득 찬다면, 절반을 덮는 날은?', opts: ['19일째', '10일째', '15일째', '18일째'], tip: '하루 전인 19일째에 절반' },
-      { q: '기계 5대가 5분에 물건 5개를 만들면, 100대가 100개를 만드는 시간은?', opts: ['5분', '100분', '20분', '1분'], tip: '기계 1대당 5분에 1개 → 5분' },
-      { q: '양초 10개가 켜져 있는데 3개를 껐다. 마지막에 남는 양초는 몇 개?', opts: ['3개', '7개', '10개', '0개'], tip: '켜진 7개는 다 녹고 끈 3개만 남는다' },
-      { q: '1년 12개월 중 28일이 들어 있는 달은 모두 몇 달일까?', opts: ['12달', '1달', '2달', '11달'], tip: '모든 달에 28일이 들어 있다' },
-      { q: '주사위 하나를 던져 짝수 눈이 나올 확률은?', opts: ['1/2', '1/3', '1/6', '2/3'], tip: '2, 4, 6 → 3/6 = 1/2' },
-      { q: '동전 2개를 동시에 던져 모두 앞면이 나올 확률은?', opts: ['1/4', '1/2', '1/3', '3/4'], tip: '1/2 × 1/2 = 1/4' },
-      { q: '정사각형의 한 변을 2배로 늘리면 넓이는 몇 배가 될까?', opts: ['4배', '2배', '6배', '8배'], tip: '2² = 4배' },
-      { q: '30을 1/2로 나누고 10을 더하면?', opts: ['70', '25', '40', '65'], tip: '30÷0.5+10 = 70' },
-      { q: '사과 5개 중 3개를 내가 집어 갔다면 내가 가진 사과는 몇 개?', opts: ['3개', '2개', '5개', '0개'], tip: '내가 집어 간 3개' },
-      { q: '시계 바늘이 3시 정각을 가리킬 때 시침과 분침이 이루는 각도는?', opts: ['90도', '60도', '120도', '45도'], tip: '1시간=30도 → 3×30=90도' },
-      { q: '삼각형의 세 내각의 합은 몇 도일까?', opts: ['180도', '360도', '90도', '270도'], tip: '삼각형 내각의 합 = 180도' },
-      { q: '사각형의 네 내각의 합은 몇 도일까?', opts: ['360도', '180도', '540도', '270도'], tip: '사각형 내각의 합 = 360도' },
-      { q: '정오각형의 다섯 내각의 합은 몇 도일까?', opts: ['540도', '360도', '720도', '450도'], tip: '(5−2)×180 = 540도' },
-      { q: '1시간 45분은 모두 몇 분일까?', opts: ['105분', '95분', '115분', '145분'], tip: '60+45 = 105분' },
-      { q: '2.5km는 모두 몇 미터(m)일까?', opts: ['2,500m', '250m', '25,000m', '2,050m'], tip: '1km = 1,000m' },
-      { q: '1부터 10까지 자연수를 모두 더하면?', opts: ['55', '45', '50', '65'], tip: '10×11÷2 = 55' },
-      { q: '10 이하의 자연수 중 소수(prime number)는 모두 몇 개?', opts: ['4개', '3개', '5개', '6개'], tip: '2, 3, 5, 7 → 4개' },
-      { q: '짝수와 홀수를 더한 결과는 항상 무엇일까?', opts: ['홀수', '짝수', '소수', '0'], tip: '짝수+홀수 = 항상 홀수' },
-      { q: '홀수와 홀수를 곱한 결과는 항상 무엇일까?', opts: ['홀수', '짝수', '합성수', '음수'], tip: '홀수×홀수 = 항상 홀수' },
-      { q: '1부터 20까지의 자연수 중 3의 배수는 모두 몇 개?', opts: ['6개', '5개', '7개', '8개'], tip: '3, 6, 9, 12, 15, 18 → 6개' },
-      { q: '정삼각형의 한 내각의 크기는 몇 도일까?', opts: ['60도', '45도', '90도', '120도'], tip: '180÷3 = 60도' },
-      { q: '정육각형의 한 내각의 크기는 몇 도일까?', opts: ['120도', '108도', '90도', '135도'], tip: '720÷6 = 120도' },
-      { q: '한 변이 5cm인 정사각형의 둘레는?', opts: ['20cm', '25cm', '15cm', '10cm'], tip: '5×4 = 20cm' },
-      { q: '반지름이 7cm인 원의 지름은?', opts: ['14cm', '7cm', '21cm', '49cm'], tip: '지름 = 반지름×2 = 14cm' },
-      { q: '하루 24시간은 모두 몇 분일까?', opts: ['1,440분', '1,200분', '1,640분', '864분'], tip: '24×60 = 1,440분' },
-      { q: '주사위 하나를 던져 5 이상이 나올 확률은?', opts: ['1/3', '1/2', '1/6', '2/3'], tip: '5, 6 → 2/6 = 1/3' },
-      { q: '500원짜리 동전 7개와 100원짜리 동전 4개를 합치면 얼마?', opts: ['3,900원', '3,500원', '4,100원', '3,400원'], tip: '3500+400 = 3,900원' }
-    ],
-    mid: [
       { q: '방망이와 공 합쳐 11,000원, 방망이가 공보다 10,000원 비싸면 공은?', opts: ['500원', '1,000원', '1,500원', '2,000원'], tip: '500원 + 10,500원 = 11,000원' },
       { q: '시속 60km로 갔다가 시속 40km로 돌아올 때 왕복 평균 속력은?', opts: ['시속 48km', '시속 50km', '시속 45km', '시속 52km'], tip: '조화평균 2×60×40/(60+40)=48' },
       { q: '정가에서 20% 올린 뒤 다시 20% 내리면 원래 정가 대비 변화는?', opts: ['4% 하락', '변동 없음', '2% 하락', '4% 상승'], tip: '1.2×0.8=0.96 → 4% 하락' },
@@ -515,7 +578,7 @@ window.QuizBank = (function () {
       { q: 'A는 10시간, B는 15시간 걸리는 일을 함께 하면 몇 시간?', opts: ['6시간', '12.5시간', '5시간', '7.5시간'], tip: '1/(1/10+1/15) = 6시간' },
       { q: '50 이하 자연수 중 7의 배수는 모두 몇 개일까?', opts: ['7개', '6개', '8개', '9개'], tip: '7×7=49 → 7개' }
     ],
-    hard: [
+    mid: [
       { q: '10% 소금물 200g에 물 50g을 더 넣으면 농도는 몇 %?', opts: ['8%', '7.5%', '8.5%', '6%'], tip: '소금 20g ÷ 250g = 8%' },
       { q: '3명이 가위바위보를 한 번 해 비길 확률은?', opts: ['1/3', '1/9', '2/9', '1/2'], tip: '(모두 같음 3 + 모두 다름 6)/27 = 1/3' },
       { q: '2¹⁰에서 2⁹을 빼면 얼마일까?', opts: ['512', '2', '256', '1,022'], tip: '1024−512 = 512 (=2⁹)' },
@@ -546,6 +609,38 @@ window.QuizBank = (function () {
       { q: '5명 중 반장 1명과 부반장 1명을 뽑는 경우의 수는?', opts: ['20가지', '10가지', '25가지', '15가지'], tip: '₅P₂ = 5×4 = 20가지' },
       { q: '정팔각형의 대각선은 모두 몇 개일까?', opts: ['20개', '16개', '24개', '28개'], tip: '8×(8−3)÷2 = 20개' },
       { q: '1~30 정수 중 3의 배수도 5의 배수도 아닌 수의 개수는?', opts: ['16개', '14개', '15개', '18개'], tip: '30 − (10+6−2) = 16개' }
+    ],
+    hard: [
+      { q: 'A·B·C 중 한 명만 거짓말을 하고 범인도 한 명이다. A: “B가 범인이다.” B: “나는 범인이 아니다.” C: “A의 말은 거짓이다.” 범인은?', opts: ['B', 'A', 'C', '알 수 없다'], tip: 'A와 C가 같은 말 → 한 명만 거짓이면 B가 거짓·범인' },
+      { q: '빨강·파랑·초록 상자 중 하나에 사탕이 하나 들어 있다. 빨강: “사탕은 여기 없다.” 파랑: “사탕은 빨강에 있다.” 초록: “사탕은 파랑에 없다.” 세 말 중 하나만 참일 때 사탕이 든 상자는?', opts: ['파랑', '빨강', '초록', '정할 수 없다'], tip: '빨강에 있으면 2개 참, 초록이면 2개 참 → 파랑일 때만 1개 참' },
+      { q: 'A·B·C·D 중 정확히 한 명만 거짓말을 한다. A: “B는 거짓말을 한다.” B: “C는 거짓말을 한다.” C: “A는 진실을 말한다.” D: “B는 거짓말을 한다.” 거짓말을 하는 사람은?', opts: ['B', 'A', 'C', 'D'], tip: 'B만 거짓일 때 A·C·D 모두 일관됨' },
+      { q: '철수·영희·민수 중 정확히 한 명만 진실을 말한다. 철수: “영희는 거짓말쟁이다.” 영희: “민수는 거짓말쟁이다.” 민수: “철수와 영희는 둘 다 거짓말쟁이다.” 진실을 말한 사람은?', opts: ['영희', '철수', '민수', '아무도 아니다'], tip: '영희가 진실이면 민수는 거짓, 민수의 말도 거짓이 되어 성립' },
+      { q: 'A·B·C 중 정확히 한 명만 진실을 말한다. A: “B는 진실을 말한다.” B: “C는 거짓말을 한다.” C: “A는 거짓말을 한다.” 진실을 말한 사람은?', opts: ['C', 'A', 'B', '알 수 없다'], tip: 'C만 진실이면 A·B 모두 거짓으로 일관됨' },
+      { q: 'A·B·C·D 중 정확히 한 명만 진실을 말한다. A: “B는 거짓말을 한다.” B: “C는 진실을 말한다.” C: “A는 거짓말을 한다.” D: “B는 진실을 말한다.” 진실을 말한 사람은?', opts: ['A', 'B', 'C', 'D'], tip: 'A만 진실이면 B·C·D 모두 거짓으로 일관됨' },
+      { q: '한 마을에는 참말만 하는 기사와 거짓말만 하는 도둑이 한 명씩 있다. A: “우리 둘 중 한 명만 기사다.” B: “A는 도둑이다.” 기사는 누구인가?', opts: ['A', 'B', '둘 다 기사다', '알 수 없다'], tip: 'A가 기사면 A의 말 참·B의 말 거짓으로 성립' },
+      { q: 'A·B·C 중 한 명만 거짓말을 하고 도둑도 한 명이다. A: “나는 도둑이 아니다.” B: “A는 도둑이다.” C: “B는 도둑이다.” 도둑은?', opts: ['B', 'A', 'C', '알 수 없다'], tip: 'B가 도둑이면 A 참·B 거짓·C 참으로 한 명만 거짓' },
+      { q: 'A, B, C의 키가 모두 다르다. A: “나는 B보다 크다.” B: “나는 C보다 작다.” C: “나는 A보다 크다.” 세 말이 모두 참일 때 가장 큰 사람은?', opts: ['C', 'A', 'B', '알 수 없다'], tip: 'A>B, C>B, C>A → C>A>B' },
+      { q: '다섯 명 E, D, C, A, B가 한 줄로 서 있다. E는 맨 앞, B는 맨 뒤에 서고, A는 B 바로 앞에, C는 D 뒤에 선다. C는 앞에서 몇 번째인가?', opts: ['3번째', '2번째', '4번째', '1번째'], tip: 'E(1)-D(2)-C(3)-A(4)-B(5)' },
+      { q: '달리기에서 A는 C보다 먼저 들어왔고, D는 B보다 먼저, B는 C보다 먼저 들어왔다. 꼴찌는?', opts: ['C', 'A', 'B', 'D'], tip: 'A·B·D 모두 C보다 먼저 → C가 꼴찌' },
+      { q: '지영은 민수보다 등수가 높고, 현우는 지영보다 등수가 낮다. 수빈은 현우보다 등수가 낮으며, 민수는 현우보다 등수가 높다. 네 명의 등수가 모두 다를 때 4등은?', opts: ['수빈', '현우', '민수', '지영'], tip: '지영<민수<현우<수빈 순서로 고정' },
+      { q: '다섯 권의 책 A·B·C·D·E를 책꽂이에 왼쪽부터 꽂았다. C는 왼쪽에서 두 번째, B는 맨 오른쪽, D는 C 바로 오른쪽이다. A와 E는 남은 자리에 꽂혔다면 왼쪽에서 네 번째 책은?', opts: ['D', 'B', 'A', 'E'], tip: '2=C, 4=D, 5=B → 네 번째는 D' },
+      { q: '다섯 부서가 1층부터 5층까지 한 층에 하나씩 있다. 영업팀은 1층, 총무팀은 5층, 재무팀은 영업팀 바로 위층, 인사팀은 개발팀 바로 위층이다. 개발팀의 층은?', opts: ['3층', '2층', '4층', '1층'], tip: '2=재무, 5=총무 → 남은 3·4층에 개발(3)·인사(4)' },
+      { q: 'A·B·C·D가 각각 딸기·포도·레몬·사과 맛 사탕을 하나씩 먹었다. B는 포도를 먹었고, C는 레몬도 사과도 먹지 않았으며, A는 딸기도 사과도 먹지 않았다. D가 먹은 사탕은?', opts: ['사과', '레몬', '딸기', '포도'], tip: 'B=포도, C=딸기, A=레몬 → D=사과' },
+      { q: 'A·B·C·D가 한 줄로 서 있다. B는 C보다 앞에 있고, D는 B보다 앞에 있으며, A는 C 뒤에 선다. 맨 앞에 선 사람은?', opts: ['D', 'B', 'A', 'C'], tip: 'D<B<C<A' },
+      { q: '40명의 학생 중 축구를 좋아하는 학생이 25명, 야구를 좋아하는 학생이 20명, 둘 다 좋아하는 학생이 10명이다. 둘 다 좋아하지 않는 학생은 몇 명?', opts: ['5명', '10명', '15명', '0명'], tip: '40 − (25 + 20 − 10) = 5명' },
+      { q: '1부터 100까지의 자연수 중 3의 배수 또는 5의 배수인 수는 모두 몇 개?', opts: ['47개', '46개', '48개', '53개'], tip: '33 + 20 − 6 = 47개' },
+      { q: '오늘은 수요일이다. 100일 뒤는 무슨 요일인가?', opts: ['금요일', '목요일', '토요일', '수요일'], tip: '100 = 7×14 + 2 → 수요일 + 2일 = 금요일' },
+      { q: '3시에서 5시간 30분이 지난 시각에 시침과 분침이 이루는 작은 각도는?', opts: ['75도', '60도', '90도', '105도'], tip: '8시 30분: 분침 180°, 시침 255° → 75°' },
+      { q: 'A는 B보다 2살 많고, B는 C보다 3살 많다. 세 사람의 나이 합이 32살일 때 A의 나이는?', opts: ['13살', '11살', '15살', '12살'], tip: 'C=8, B=11, A=13' },
+      { q: '사탕 101개를 A·B·C가 나눠 가진다. A는 B보다 5개 많고, C는 B보다 3개 많다. C는 몇 개?', opts: ['34개', '31개', '36개', '37개'], tip: 'B=31, C=34, A=36' },
+      { q: '사탕을 1개에 300원에 사서 5개에 2,000원에 판다. 10개를 팔면 이익은?', opts: ['1,000원', '500원', '2,000원', '700원'], tip: '매출 4,000원 − 원가 3,000원 = 1,000원' },
+      { q: '원판 3개를 크기 순으로 다른 기둥으로 모두 옮기는 ‘하노이의 탑’ 최소 이동 횟수는?', opts: ['7회', '6회', '8회', '9회'], tip: '2³ − 1 = 7회' },
+      { q: '어떤 수를 3배 하고 4를 빼야 할 것을 잘못하여 4를 더했더니 25가 되었다. 바르게 계산한 결과는?', opts: ['59', '63', '67', '55'], tip: '잘못 계산: x + 4 = 25 → x = 21 → 3×21 − 4 = 59' },
+      { q: '시속 4km로 30분 걸은 뒤 시속 12km로 15분 자전거를 탔다. 총 이동 거리는?', opts: ['5km', '4km', '6km', '3km'], tip: '2km + 3km = 5km' },
+      { q: '학생 30명 중 수학을 좋아하는 학생이 18명, 영어를 좋아하는 학생이 15명이다. 둘 다 좋아하는 학생은 최소 몇 명인가?', opts: ['3명', '0명', '5명', '8명'], tip: '18 + 15 − 30 = 3명' },
+      { q: '물 200g에 소금 50g을 녹였다. 소금물의 농도는 몇 %인가?', opts: ['20%', '25%', '15%', '10%'], tip: '50 ÷ 250 × 100 = 20%' },
+      { q: '100명 중 A를 좋아하는 사람이 60명, B를 좋아하는 사람이 45명이고 둘 다 싫어하는 사람은 10명이다. 둘 다 좋아하는 사람은?', opts: ['15명', '10명', '20명', '5명'], tip: '60 + 45 − 90 = 15명' },
+      { q: '오후 2시 30분에 시침과 분침이 이루는 작은 각도는?', opts: ['105도', '90도', '120도', '75도'], tip: '분침 180°, 시침 75° → 105°' }
     ]
   };
 
@@ -554,67 +649,20 @@ window.QuizBank = (function () {
   // 동적 생성 수열·추론 (논리 정적 문항 LOGIC 은 덱에서 별도 출제)
   function makePuzzleDynamic(diff) {
     if (diff === 'easy') {
-      var k = rint(1, 4);
-      if (k === 1) {
-        // 등차수열
-        var s0 = rint(2, 60), d0 = rint(2, 20), seq = [];
-        for (var i = 0; i < 5; i++) seq.push(s0 + i * d0);
-        var ans = s0 + 5 * d0;
-        var o = makeNumOptions(ans, [ans + d0, ans - d0, ans + 2, ans - 2]);
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: seq.join(', ') + ', ?', sub: '규칙을 찾아 빈칸의 수를 골라라!', options: o.options, answer: o.answer, tip: '+' + d0 + '씩 증가 → ' + ans }, 'puzzle-easy-k1');
-      } else if (k === 2) {
-        // 요일 추론
-        var dIdx = rint(0, 6), add = rint(8, 60);
-        var ansDay = DAYS[(dIdx + add) % 7];
-        var pool = shuffle(DAYS.filter(function (x) { return x !== ansDay; })).slice(0, 3);
-        var opts = shuffle([ansDay].concat(pool));
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: '오늘이 ' + DAYS[dIdx] + '이면 ' + add + '일 뒤는 무슨 요일?', sub: '7로 나눈 나머지를 활용하라!', options: opts, answer: opts.indexOf(ansDay), tip: add + ' = 7×' + Math.floor(add / 7) + '+' + (add % 7) + ' → ' + ansDay }, 'puzzle-easy-k2');
-      } else if (k === 3) {
-        // 알파벳 규칙 (오름/내림 × 간격 1~4)
-        var step = rint(1, 4), dir = cryptoRand() < 0.5 ? 1 : -1;
-        var span = 5 * step;
-        var minSt = dir === 1 ? 0 : span;
-        var maxSt = dir === 1 ? 25 - span : 25;
-        var st = rint(minSt, maxSt), arr = [];
-        for (var j = 0; j < 5; j++) arr.push(ALPHA[st + j * step * dir]);
-        var ansCh = ALPHA[st + 5 * step * dir];
-        var cands = [];
-        [st + 6 * step * dir, st + 4 * step * dir, st + 5 * step * dir + dir, st + 5 * step * dir - dir].forEach(function (ix) {
-          if (ix >= 0 && ix < 26 && ALPHA[ix] !== ansCh && cands.indexOf(ALPHA[ix]) < 0) cands.push(ALPHA[ix]);
-        });
-        while (cands.length < 3) { var rc = ALPHA[rint(0, 25)]; if (rc !== ansCh && cands.indexOf(rc) < 0) cands.push(rc); }
-        var optsA = shuffle([ansCh].concat(cands.slice(0, 3)));
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: arr.join(', ') + ', ?', sub: '다음에 올 알파벳은?', options: optsA, answer: optsA.indexOf(ansCh), tip: (dir > 0 ? '+' : '−') + step + '칸씩 이동 → ' + ansCh }, 'puzzle-easy-k3');
-      } else {
-        // 시간 더하기
-        var hh = rint(1, 11), mm = rint(1, 11) * 5, plus = pick([25, 30, 35, 40, 45, 50, 55, 65, 75, 80, 95, 105, 115, 135, 150, 165]);
-        var tot = hh * 60 + mm + plus;
-        var nh = Math.floor(tot / 60), nm = tot % 60;
-        var fmtT = function (H, M) { return H + '시 ' + (M === 0 ? '정각' : M + '분'); };
-        var ansT = fmtT(nh, nm);
-        var setT = [ansT];
-        [[nh, (nm + 10) % 60], [nh, (nm + 50) % 60], [nh + 1, nm], [Math.max(1, nh - 1), nm]].forEach(function (pair) {
-          var s = fmtT(pair[0], pair[1]);
-          if (setT.indexOf(s) < 0 && setT.length < 4) setT.push(s);
-        });
-        var optsT = shuffle(setT);
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: hh + '시 ' + mm + '분에서 ' + plus + '분 뒤 시각은?', sub: '정확한 시각을 골라라!', options: optsT, answer: optsT.indexOf(ansT), tip: '정답은 ' + ansT }, 'puzzle-easy-k4');
-      }
-    } else if (diff === 'mid') {
       var k2 = rint(1, 4);
       if (k2 === 1) {
         // 계차수열
         var a0 = rint(2, 20), d1 = rint(2, 8), dd = rint(1, 5), seq2 = [], cur = a0;
         for (var i2 = 0; i2 < 5; i2++) { seq2.push(cur); cur += d1 + i2 * dd; }
         var o2 = makeNumOptions(cur, [cur - dd, cur + dd, cur + 2, cur - 2]);
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq2.join(', ') + ', ?', sub: '계차 규칙을 찾아라!', options: o2.options, answer: o2.answer, tip: '계차 +' + d1 + ', +' + (d1 + dd) + '… → ' + cur }, 'puzzle-mid-k1');
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq2.join(', ') + ', ?', sub: '계차 규칙을 찾아라!', options: o2.options, answer: o2.answer, tip: '계차 +' + d1 + ', +' + (d1 + dd) + '… → ' + cur }, 'puzzle-easy-k1');
       } else if (k2 === 2) {
         // 교대 수열
         var x0 = rint(2, 16), dx = rint(2, 8), y0 = rint(18, 48), dy = rint(2, 7);
         var seq3 = [x0, y0, x0 + dx, y0 - dy, x0 + 2 * dx, y0 - 2 * dy];
         var ans3 = x0 + 3 * dx;
         var o3 = makeNumOptions(ans3, [y0 - 3 * dy, ans3 + dx, ans3 - dx, ans3 + 2]);
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq3.join(', ') + ', ?', sub: '홀수·짝수 번째를 나눠 보라!', options: o3.options, answer: o3.answer, tip: '홀수항 +' + dx + ' → ' + ans3 }, 'puzzle-mid-k2');
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq3.join(', ') + ', ?', sub: '홀수·짝수 번째를 나눠 보라!', options: o3.options, answer: o3.answer, tip: '홀수항 +' + dx + ' → ' + ans3 }, 'puzzle-easy-k2');
       } else if (k2 === 3) {
         // 시침·분침 각도 (H시 M분, M은 10·20·30·40·50분 → 정수 각도 보장)
         var hr = rint(1, 12), mn = pick([10, 20, 30, 40, 50]);
@@ -622,7 +670,7 @@ window.QuizBank = (function () {
         var diffA = Math.abs(hAng - mAng);
         var ansA = Math.min(diffA, 360 - diffA);
         var oA = makeNumOptions(ansA, [ansA + 15, Math.max(5, ansA - 15), ansA + 10, Math.max(5, ansA - 10)], '도');
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: hr + '시 ' + mn + '분일 때 시침과 분침이 이루는 작은 각도는?', sub: '시침도 분만큼 움직인다!', options: oA.options, answer: oA.answer, tip: '|' + hAng + '°−' + mAng + '°| → ' + ansA + '도' }, 'puzzle-mid-k3');
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: hr + '시 ' + mn + '분일 때 시침과 분침이 이루는 작은 각도는?', sub: '시침도 분만큼 움직인다!', options: oA.options, answer: oA.answer, tip: '|' + hAng + '°−' + mAng + '°| → ' + ansA + '도' }, 'puzzle-easy-k3');
       } else {
         // n² ± k 수열
         var n0 = rint(2, 12), off = pick([-4, -3, -2, -1, 1, 2, 3, 4, 5, 6]), seq4 = [];
@@ -630,9 +678,10 @@ window.QuizBank = (function () {
         for (var i4 = 0; i4 < 5; i4++) seq4.push((n0 + i4) * (n0 + i4) + off);
         var ans4 = (n0 + 5) * (n0 + 5) + off;
         var o4 = makeNumOptions(ans4, [ans4 - off, ans4 + 2, ans4 - 2, ans4 + 4]);
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq4.join(', ') + ', ?', sub: '제곱수 규칙을 찾아라!', options: o4.options, answer: o4.answer, tip: 'n²' + (off >= 0 ? '+' + off : off) + ' → ' + ans4 }, 'puzzle-mid-k4');
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq4.join(', ') + ', ?', sub: '제곱수 규칙을 찾아라!', options: o4.options, answer: o4.answer, tip: 'n²' + (off >= 0 ? '+' + off : off) + ' → ' + ans4 }, 'puzzle-easy-k4');
       }
-    } else {
+
+    } else if (diff === 'mid') {
       var k3 = rint(1, 4);
       if (k3 === 1) {
         // 피보나치 변형
@@ -641,7 +690,7 @@ window.QuizBank = (function () {
         for (var j2 = 2; j2 < 6; j2++) sq.push(sq[j2 - 1] + sq[j2 - 2] + fk);
         var ansF = sq[5] + sq[4] + fk;
         var oF = makeNumOptions(ansF, [ansF + 1, ansF - 1, ansF + 2, ansF - 2, ansF + 4]);
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq.join(', ') + ', ?', sub: '앞 두 항의 관계를 파악하라!', options: oF.options, answer: oF.answer, tip: '앞 두 수 합' + (fk === 0 ? '' : (fk > 0 ? '+' + fk : fk)) + ' → ' + ansF }, 'puzzle-hard-k1');
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: sq.join(', ') + ', ?', sub: '앞 두 항의 관계를 파악하라!', options: oF.options, answer: oF.answer, tip: '앞 두 수 합' + (fk === 0 ? '' : (fk > 0 ? '+' + fk : fk)) + ' → ' + ansF }, 'puzzle-mid-k1');
       } else if (k3 === 2) {
         // 교대 연산: ×2, +k 반복
         var v3 = rint(2, 30), addK = rint(2, 20), sq2 = [v3];
@@ -651,13 +700,13 @@ window.QuizBank = (function () {
         }
         var ansC = v3 + addK;
         var oC = makeNumOptions(ansC, [v3 * 2, ansC + addK, Math.max(1, ansC - addK), ansC + 2, Math.max(1, ansC - 2)]);
-        return tagSub({ genre: 'puzzle', subType: 'puzzle-hard-alt', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq2.join(', ') + ', ?', sub: '×2와 덧셈 교대 규칙을 찾아라!', options: oC.options, answer: oC.answer, tip: '×2, +' + addK + ' 교대 (다음은 +' + addK + ') → ' + ansC }, 'puzzle-hard-alt');
+        return tagSub({ genre: 'puzzle', subType: 'puzzle-mid-alt', genreLabel: '🧠 수열·논리', type: 'choice', prompt: sq2.join(', ') + ', ?', sub: '×2와 덧셈 교대 규칙을 찾아라!', options: oC.options, answer: oC.answer, tip: '×2, +' + addK + ' 교대 (다음은 +' + addK + ') → ' + ansC }, 'puzzle-mid-alt');
       } else if (k3 === 3) {
         // 계차가 등비 (×2씩 커지는 차)
         var u0 = rint(2, 60), g0 = rint(2, 12), sq3 = [], cur3 = u0;
         for (var m3 = 0; m3 < 5; m3++) { sq3.push(cur3); cur3 += g0 * Math.pow(2, m3); }
         var oA3 = makeNumOptions(cur3, [cur3 - g0, cur3 + g0, cur3 - 4, cur3 + 8]);
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq3.join(', ') + ', ?', sub: '계차가 2배씩 커지는 수열!', options: oA3.options, answer: oA3.answer, tip: '계차 2배 증가 → ' + cur3 }, 'puzzle-hard-k3');
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: sq3.join(', ') + ', ?', sub: '계차가 2배씩 커지는 수열!', options: oA3.options, answer: oA3.answer, tip: '계차 2배 증가 → ' + cur3 }, 'puzzle-mid-k3');
       } else {
         // 배수 포함·배제 개수 (1~N 중 p 또는 q의 배수 개수)
         var N = rint(25, 250);
@@ -665,82 +714,102 @@ window.QuizBank = (function () {
         var lcm = pM * qM;
         var cnt = Math.floor(N / pM) + Math.floor(N / qM) - Math.floor(N / lcm);
         var oM = makeNumOptions(cnt, [cnt + 1, cnt - 1, cnt + Math.floor(N / lcm), cnt + 2]);
-        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: '1부터 ' + N + '까지 자연수 중 ' + pM + ' 또는 ' + qM + '의 배수는 몇 개?', sub: '공배수 중복을 빼라!', options: oM.options, answer: oM.answer, tip: '포함·배제 원리 → ' + cnt + '개' }, 'puzzle-hard-k4');
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: '1부터 ' + N + '까지 자연수 중 ' + pM + ' 또는 ' + qM + '의 배수는 몇 개?', sub: '공배수 중복을 빼라!', options: oM.options, answer: oM.answer, tip: '포함·배제 원리 → ' + cnt + '개' }, 'puzzle-mid-k4');
       }
+
+    } else {
+      var k3 = rint(1, 8);
+      if (k3 === 1) {
+        // 3중 계차: 차이가 다시 늘어나는 수열 (증분이 매 단계 1씩 커짐)
+        var qa0 = rint(2, 30), qd1 = rint(2, 9), qe = rint(1, 5);
+        var qseq = [qa0], qcur = qa0, qd = qd1, qinc = qe;
+        for (var q1 = 0; q1 < 5; q1++) { qcur += qd; qseq.push(qcur); qd += qinc; qinc += 1; }
+        var qans = qcur + qd;
+        var oQ = makeNumOptions(qans, [qcur, Math.max(1, qans - qd), qans + qinc, Math.max(1, qans - qinc), qans + 2]);
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: qseq.join(', ') + ', ?', sub: '차이가 어떻게 변하는지 보라!', options: oQ.options, answer: oQ.answer, tip: '차이가 +' + qd1 + '에서 시작해 증분이 매번 1씩 커짐 → ' + qans }, 'puzzle-hard-k1');
+      } else if (k3 === 2) {
+        // 세제곱·제곱 변형 수열: n³+k / n³−n / n²+n / n³+n
+        var v2h = rint(1, 4);
+        var nvh = rint(2, 8), kvh = pick([-4, -3, -2, -1, 1, 2, 3, 4, 5]);
+        var f2h = v2h === 1 ? function (x) { return x * x * x + kvh; } : (v2h === 2 ? function (x) { return x * x * x - x; } : (v2h === 3 ? function (x) { return x * x + x; } : function (x) { return x * x * x + x; }));
+        var pseq2 = [];
+        for (var p2h = 0; p2h < 4; p2h++) pseq2.push(f2h(nvh + p2h));
+        var pans2 = f2h(nvh + 4);
+        var tips2h = v2h === 1 ? ('n³' + (kvh > 0 ? '+' + kvh : kvh)) : (v2h === 2 ? 'n³−n' : (v2h === 3 ? 'n²+n' : 'n³+n'));
+        var oP2 = makeNumOptions(pans2, [pseq2[3] + (pseq2[3] - pseq2[2]), pans2 + 2, pans2 - 2, pans2 + 4, pans2 - 4]);
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: pseq2.join(', ') + ', ?', sub: 'n번째 항의 규칙을 찾아라!', options: oP2.options, answer: oP2.answer, tip: tips2h + ' (n=' + (nvh + 4) + ') → ' + pans2 }, 'puzzle-hard-k2');
+      } else if (k3 === 3) {
+        // 교대 이중수열: 홀수 번째는 ×r, 짝수 번째는 −d
+        var ix0h = rint(1, 6), rxh = pick([2, 3]), iy0h = rint(50, 150), dyxh = pick([5, 8, 10, 12, 15]);
+        var iseq3 = [ix0h, iy0h];
+        var ixvh = ix0h, iyvh = iy0h;
+        for (var i3h = 1; i3h <= 2; i3h++) { ixvh = ixvh * rxh; iyvh = iyvh - dyxh; iseq3.push(ixvh, iyvh); }
+        var ians3 = ixvh * rxh;
+        var oI3 = makeNumOptions(ians3, [iyvh, ians3 + rxh, ians3 - rxh, ixvh + rxh, ians3 + dyxh]);
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: iseq3.join(', ') + ', ?', sub: '홀수·짝수 번째 수가 각각 다른 규칙으로 움직인다!', options: oI3.options, answer: oI3.answer, tip: '홀수항 ×' + rxh + ', 짝수항 −' + dyxh + ' → ' + ians3 }, 'puzzle-hard-k3');
+      } else if (k3 === 4) {
+        // 피보나치 변형: (앞항) + c × (그 앞항)
+        var cf4 = pick([2, 3]), ff1h = rint(1, 9), ff2h = rint(2, 12);
+        var fseq4 = [ff1h, ff2h];
+        for (var f4h = 2; f4h <= 5; f4h++) fseq4.push(fseq4[f4h - 1] + cf4 * fseq4[f4h - 2]);
+        var fans4 = fseq4[5] + cf4 * fseq4[4];
+        var oF4 = makeNumOptions(fans4, [fans4 + cf4, fans4 - cf4, fseq4[5] * cf4, fans4 + 2, fans4 - 2]);
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: fseq4.join(', ') + ', ?', sub: '앞 두 항이 다음 항을 만드는 규칙을 찾아라!', options: oF4.options, answer: oF4.answer, tip: '(앞항) + ' + cf4 + ' × (그 앞항) → ' + fans4 }, 'puzzle-hard-k4');
+      } else if (k3 === 5) {
+        // 곱+합 혼합: ×2, +k 교대
+        var v3h = rint(3, 60), addKh = rint(3, 30), sq5 = [v3h];
+        for (var m5h = 0; m5h < 5; m5h++) {
+          v3h = (m5h % 2 === 0) ? (v3h * 2) : (v3h + addKh);
+          sq5.push(v3h);
+        }
+        var ansC5 = v3h + addKh;
+        var oC5 = makeNumOptions(ansC5, [v3h * 2, ansC5 + addKh, Math.max(1, ansC5 - addKh), ansC5 + 2, Math.max(1, ansC5 - 2)]);
+        return tagSub({ genre: 'puzzle', subType: 'puzzle-hard-alt', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq5.join(', ') + ', ?', sub: '×2와 덧셈 교대 규칙을 찾아라!', options: oC5.options, answer: oC5.answer, tip: '×2, +' + addKh + ' 교대 (다음은 +' + addKh + ') → ' + ansC5 }, 'puzzle-hard-alt');
+      } else if (k3 === 6) {
+        // 알파벳 2중 점프: 두 간격이 번갈아 나타나는 알파벳 수열
+        var ja6 = rint(1, 4), jb6 = rint(1, 4);
+        if (3 * ja6 + 2 * jb6 > 25) { ja6 = 1; jb6 = rint(1, 3); }
+        var jst6 = rint(0, 25 - (3 * ja6 + 2 * jb6));
+        var jseq6 = [jst6], jcur6 = jst6;
+        for (var j6h = 0; j6h < 4; j6h++) { jcur6 += (j6h % 2 === 0) ? ja6 : jb6; jseq6.push(jcur6); }
+        var jansIdx6 = jcur6 + ja6;
+        var jansCh6 = ALPHA[jansIdx6];
+        var jcands6 = [];
+        [jansIdx6 - ja6, jansIdx6 + 1, jansIdx6 - 1, jansIdx6 + jb6, jansIdx6 - jb6].forEach(function (ix) { if (ix >= 0 && ix < 26 && ALPHA[ix] !== jansCh6 && jcands6.indexOf(ALPHA[ix]) < 0) jcands6.push(ALPHA[ix]); });
+        while (jcands6.length < 3) { var jr6 = ALPHA[rint(0, 25)]; if (jr6 !== jansCh6 && jcands6.indexOf(jr6) < 0) jcands6.push(jr6); }
+        var jopts6 = shuffle([jansCh6].concat(jcands6.slice(0, 3)));
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: jseq6.map(function (x) { return ALPHA[x]; }).join(', ') + ', ?', sub: '두 가지 간격이 번갈아 나타난다!', options: jopts6, answer: jopts6.indexOf(jansCh6), tip: '+' + ja6 + ', +' + jb6 + ' 번갈아 점프 → ' + jansCh6 }, 'puzzle-hard-k6');
+      } else if (k3 === 7) {
+        // 3중 포함·배제: 1~N 중 p·q·r 중 어느 것의 배수도 아닌 수의 개수
+        var N7h = rint(40, 200);
+        var mset7 = pick([[2, 3, 5], [2, 3, 7], [2, 5, 7], [3, 4, 5], [2, 4, 5]]);
+        var pA7 = mset7[0], qB7 = mset7[1], rC7 = mset7[2];
+        var gcd7h = function (x, y) { while (y) { var t = x % y; x = y; y = t; } return x; };
+        var lcm7h = function (x, y) { return x * y / gcd7h(x, y); };
+        var lAB7 = lcm7h(pA7, qB7), lAC7 = lcm7h(pA7, rC7), lBC7 = lcm7h(qB7, rC7), lABC7 = lcm7h(lAB7, rC7);
+        var union7h = Math.floor(N7h / pA7) + Math.floor(N7h / qB7) + Math.floor(N7h / rC7) - Math.floor(N7h / lAB7) - Math.floor(N7h / lAC7) - Math.floor(N7h / lBC7) + Math.floor(N7h / lABC7);
+        var none7h = N7h - union7h;
+        var o7h = makeNumOptions(none7h, [none7h + 1, none7h - 1, none7h + 3, none7h - 3, none7h + 5]);
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: '1부터 ' + N7h + '까지의 자연수 중 ' + pA7 + ', ' + qB7 + ', ' + rC7 + ' 중 어느 것의 배수도 아닌 수는 모두 몇 개?', sub: '세 집합의 포함·배제를 계산하라!', options: o7h.options, answer: o7h.answer, tip: 'N − (합집합) = ' + none7h + '개' }, 'puzzle-hard-k7');
+      } else {
+        // 시침·분침 사이 각도 (분이 짝수 → 정수 각도)
+        var hr8h = rint(1, 12), mn8h = rint(1, 29) * 2;
+        var hAng8h = hr8h * 30 + mn8h * 0.5, mAng8h = mn8h * 6;
+        var diff8h = Math.abs(hAng8h - mAng8h);
+        var ans8h = Math.min(diff8h, 360 - diff8h);
+        var tries8h = 0;
+        while (ans8h === 0 && tries8h++ < 20) { mn8h = rint(1, 29) * 2; hAng8h = hr8h * 30 + mn8h * 0.5; mAng8h = mn8h * 6; diff8h = Math.abs(hAng8h - mAng8h); ans8h = Math.min(diff8h, 360 - diff8h); }
+        var o8h = makeNumOptions(ans8h, [ans8h + 15, Math.max(5, ans8h - 15), ans8h + 10, Math.max(5, ans8h - 10), ans8h + 5]);
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: hr8h + '시 ' + mn8h + '분일 때 시침과 분침이 이루는 작은 각도는?', sub: '시침은 분마다 0.5°씩 움직인다!', options: o8h.options, answer: o8h.answer, tip: '|' + hAng8h + '°−' + mAng8h + '°| → ' + ans8h + '도' }, 'puzzle-hard-k8');
+      }
+
     }
   }
-
   /* =========================================================
      3. 어문 규정 · 어휘 · 사자성어 (spelling) — 하 < 중 < 상
      ========================================================= */
   var SPELLING = {
     easy: [
-      { q: '‘이제 집에 가도 ___?’ 빈칸에 바른 표기는?', opts: ['돼요', '되요', '됄요', '돼여'], tip: "'되어요'의 준말은 '돼요'" },
-      { q: '‘그러면 절대 안 ___.’ 빈칸에 바른 표기는?', opts: ['돼', '되', '됀', '됏'], tip: "'안 되어'의 준말은 '안 돼'" },
-      { q: '‘내가 꼭 ___ .’ 빈칸에 바른 표기는?', opts: ['도와줄게', '도와줄께', '도와줄깨', '도와줄게여'], tip: "어미 '-ㄹ게'가 바른 표기" },
-      { q: '‘시험까지 ___ 남았어.’ 빈칸에 바른 표기는?', opts: ['며칠', '몇 일', '몇칠', '며찔'], tip: "'며칠'만 표준 표기" },
-      { q: '‘___ 만나서 반가워.’ 빈칸에 바른 표기는?', opts: ['오랜만에', '오랫만에', '오랜먄에', '오랫먄에'], tip: "'오래간만에'의 준말은 '오랜만에'" },
-      { q: '‘밥 먹고 ___를 했다.’ 빈칸에 바른 표기는?', opts: ['설거지', '설겆이', '설것이', '설거치'], tip: "'설거지'가 바른 표기" },
-      { q: '‘난 ___ .’ 빈칸에 바른 표기는?', opts: ['괜찮아', '괜찬아', '갠찮아', '괜찮하'], tip: "'괜찮아'가 바른 표기" },
-      { q: '‘감기가 다 ___ .’ 빈칸에 바른 표기는?', opts: ['나았다', '낳았다', '낮았다', '나앗다'], tip: "병이 고쳐지면 '나았다'" },
-      { q: '‘신발 끈을 단단히 ___ .’ 빈칸에 바른 표기는?', opts: ['매다', '메다', '매어다', '메어다'], tip: "끈을 묶는 것은 '매다'" },
-      { q: '‘그건 네 ___야.’ 빈칸에 바른 표기는?', opts: ['핑계', '핑게', '핑걔', '핑개'], tip: "'핑계'가 바른 표기" },
-      { q: '‘내 ___은 조장이다.’ 빈칸에 바른 표기는?', opts: ['역할', '역활', '역알', '여칼'], tip: "한자어 역할(役割)" },
-      { q: '‘손가락으로 ___ .’ 빈칸에 바른 표기는?', opts: ['가리키다', '가르키다', '가리치다', '가르치다'], tip: "방향을 짚는 것은 '가리키다'" },
-      { q: '‘방이 ___ 정리됐다.’ 빈칸에 바른 표기는?', opts: ['깨끗이', '깨끗히', '깨긑이', '깨끝이'], tip: "'깨끗이'가 바른 표기" },
-      { q: '‘하나하나 ___ 확인했다.’ 빈칸에 바른 표기는?', opts: ['일일이', '일일히', '일일니', '일일끼'], tip: "'일일이'가 바른 표기" },
-      { q: '‘소식을 듣고 ___ 놀랐다.’ 빈칸에 바른 표기는?', opts: ['금세', '금새', '금쇠', '금쇄'], tip: "'금시에'가 줄어 '금세'" },
-      { q: '‘___ 참아 줘.’ 빈칸에 바른 표기는?', opts: ['웬만하면', '왠만하면', '왬만하면', '웬만하먄'], tip: "'웬만하면'이 바른 표기" },
-      { q: '‘___ 오늘 기분이 좋다.’ 빈칸에 바른 표기는?', opts: ['왠지', '웬지', '왠쥐', '웬쥐'], tip: "'왜인지'의 준말은 '왠지'" },
-      { q: '‘한 번의 행동으로 두 가지 이익을 얻음’을 뜻하는 사자성어는?', opts: ['일석이조', '동문서답', '설상가상', '역지사지'], tip: '一石二鳥: 돌 하나로 새 두 마리' },
-      { q: '‘입장을 바꾸어 생각해 봄’을 뜻하는 사자성어는?', opts: ['역지사지', '동병상련', '자업자득', '우유부단'], tip: '易地思之: 처지를 바꾸어 생각함' },
-      { q: '‘눈 위에 서리가 덮이듯 어려운 일이 겹침’을 뜻하는 사자성어는?', opts: ['설상가상', '금상첨화', '전화위복', '새옹지마'], tip: '雪上加霜' },
-      { q: '‘비단 위에 꽃을 더하듯 좋은 일에 좋은 일이 겹침’을 뜻하는 사자성어는?', opts: ['금상첨화', '설상가상', '자승자박', '오월동주'], tip: '錦上添花' },
-      { q: '‘화가 바뀌어 오히려 복이 됨’을 뜻하는 사자성어는?', opts: ['전화위복', '새옹지마', '사면초가', '고진감래'], tip: '轉禍爲福' },
-      { q: '‘쓴 것이 다하면 단 것이 온다’를 뜻하는 사자성어는?', opts: ['고진감래', '흥진비래', '동고동락', '유비무환'], tip: '苦盡甘來' },
-      { q: '‘미리 준비가 되어 있으면 근심이 없다’를 뜻하는 사자성어는?', opts: ['유비무환', '사후약방문', '망양보뢰', '우후죽순'], tip: '有備無患' },
-      { q: '‘같은 처지의 사람끼리 서로 가엾게 여김’을 뜻하는 사자성어는?', opts: ['동병상련', '역지사지', '동문서답', '아전인수'], tip: '同病相憐' },
-      { q: '‘동쪽을 묻는데 서쪽을 대답함’을 뜻하는 사자성어는?', opts: ['동문서답', '동상이몽', '이심전심', '구사일생'], tip: '東問西答' },
-      { q: '‘같은 침상에서 서로 다른 꿈을 꾼다’를 뜻하는 사자성어는?', opts: ['동상이몽', '동고동락', '오월동주', '백중지세'], tip: '同床異夢' },
-      { q: '‘자기가 저지른 일의 결과를 스스로 받음’을 뜻하는 사자성어는?', opts: ['자업자득', '인과응보', '권선징악', '사필귀정'], tip: '自業自得' },
-      { q: '‘마음에서 마음으로 뜻이 통함’을 뜻하는 사자성어는?', opts: ['이심전심', '일심동체', '전전긍긍', '심심상인'], tip: '以心傳心' },
-      { q: '‘아홉 번 죽을 뻔하다 한 번 살아남’을 뜻하는 사자성어는?', opts: ['구사일생', '기사회생', '사면초가', '절체절명'], tip: '九死一生' },
-      { q: '‘사방이 모두 적에게 둘러싸인 고립 상태’를 뜻하는 사자성어는?', opts: ['사면초가', '고립무원', '진퇴양난', '풍전등화'], tip: '四面楚歌' },
-      { q: '‘나아갈 수도 물러설 수도 없는 곤란한 처지’를 뜻하는 사자성어는?', opts: ['진퇴양난', '동분서주', '우왕좌왕', '좌충우돌'], tip: '進退兩難' },
-      { q: '‘바람 앞의 등불처럼 매우 위태로운 처지’를 뜻하는 사자성어는?', opts: ['풍전등화', '누란지위', '명재경각', '일촉즉발'], tip: '風前燈火' },
-      { q: '‘내 논에만 물을 대듯 자기 이익만 꾀함’을 뜻하는 사자성어는?', opts: ['아전인수', '적반하장', '견물생심', '어부지리'], tip: '我田引水' },
-      { q: '‘도둑이 도리어 매를 든다’를 뜻하는 사자성어는?', opts: ['적반하장', '아전인수', '후안무치', '언어도단'], tip: '賊反荷杖' },
-      { q: '‘두 사람이 다투는 사이 제3자가 이익을 얻음’을 뜻하는 사자성어는?', opts: ['어부지리', '일석이조', '견토지쟁', '조삼모사'], tip: '漁夫之利' },
-      { q: '‘눈앞의 작은 차이에 속아 넘어감’을 뜻하는 사자성어는?', opts: ['조삼모사', '어부지리', '우이독경', '교각살우'], tip: '朝三暮四' },
-      { q: '‘소 귀에 경 읽기’처럼 아무리 일러도 못 알아들음을 뜻하는 사자성어는?', opts: ['우이독경', '마이동풍', '청천벽력', '수수방관'], tip: '牛耳讀經' },
-      { q: '‘맑은 하늘에 날벼락’을 뜻하는 사자성어는?', opts: ['청천벽력', '천재일우', '천우신조', '일취월장'], tip: '靑天霹靂' },
-      { q: '‘날로 달로 발전하여 나아감’을 뜻하는 사자성어는?', opts: ['일취월장', '괄목상대', '대기만성', '청출어람'], tip: '日就月將' },
-      { q: '‘제자가 스승보다 더 나음’을 뜻하는 사자성어는?', opts: ['청출어람', '온고지신', '교학상장', '형설지공'], tip: '靑出於藍' },
-      { q: '‘옛것을 익히고 그것을 미루어 새것을 앎’을 뜻하는 사자성어는?', opts: ['온고지신', '법고창신', '박학다식', '주마간산'], tip: '溫故知新' },
-      { q: '‘말을 타고 달리며 산을 보듯 대충 훑어봄’을 뜻하는 사자성어는?', opts: ['주마간산', '수박겉핥기', '금시초문', '백문불여일견'], tip: '走馬看山' },
-      { q: '‘백 번 듣는 것이 한 번 보는 것만 못함’을 뜻하는 사자성어는?', opts: ['백문불여일견', '백발백중', '백전백승', '백년하청'], tip: '百聞不如一見' },
-      { q: '‘결심이 사흘을 가지 못하고 금방 흐지부지됨’을 뜻하는 사자성어는?', opts: ['작심삼일', '우유부단', '용두사미', '유야무야'], tip: '作心三日' },
-      { q: '‘시작은 거창하나 끝이 보잘것없음’을 뜻하는 사자성어는?', opts: ['용두사미', '작심삼일', '유종지미', '화룡점정'], tip: '龍頭蛇尾' },
-      { q: '‘가장 중요한 부분을 마무리하여 일을 완성함’을 뜻하는 사자성어는?', opts: ['화룡점정', '금상첨화', '용두사미', '일사천리'], tip: '畫龍點睛' },
-      { q: '‘큰 그릇은 늦게 이루어진다’를 뜻하는 사자성어는?', opts: ['대기만성', '일취월장', '고진감래', '형설지공'], tip: '大器晩成' },
-      { q: '‘오늘 날씨 정말 ___ .’ 빈칸에 바른 표기는?', opts: ['추워요', '추어요', '츕워요', '추워여'], tip: "'춥다'의 ㅂ 불규칙 활용: 추워요" },
-      { q: '‘문을 살짝 ___ .’ 빈칸에 바른 표기는?', opts: ['닫아라', '달아라', '닷아라', '닫어라'], tip: "'닫다'의 명령형은 '닫아라'" },
-      { q: '‘편지를 ___ 읽었다.’ 빈칸에 바른 표기는?', opts: ['소리 내어', '소리 네어', '소리 내여', '소리 내오'], tip: "'내다' + '-어' → '내어'" },
-      { q: '‘가방을 어깨에 ___ .’ 빈칸에 바른 표기는?', opts: ['메다', '매다', '메어다', '매어다'], tip: "어깨에 걸치는 것은 '메다'" },
-      { q: '‘아이에게 글씨를 ___ .’ 빈칸에 바른 표기는?', opts: ['가르치다', '가리키다', '가르키다', '가리치다'], tip: "지식을 전하는 것은 '가르치다'" },
-      { q: '‘아기를 건강하게 ___ .’ 빈칸에 바른 표기는?', opts: ['낳았다', '나았다', '낮았다', '낳앗다'], tip: "출산은 '낳았다'" },
-      { q: '‘길이가 ___ 달라졌다.’ 빈칸에 바른 표기는?', opts: ['확실히', '확실이', '확실니', '확실리'], tip: "'확실하다' → '확실히'" },
-      { q: '‘조용히 ___ 기다렸다.’ 빈칸에 바른 표기는?', opts: ['가만히', '가만이', '가만니', '가만리'], tip: "'가만히'가 바른 표기" },
-      { q: '‘___ 말이지만 사실이야.’ 빈칸에 바른 표기는?', opts: ['어처구니없는', '어쳐구니없는', '어처구니없눈', '어처구니업는'], tip: "'어처구니없다'가 바른 표기" },
-      { q: '‘비가 ___ 내린다.’(끊이지 않고 계속) 바른 표기는?', opts: ['하염없이', '하염업시', '하염옶이', '하염없이이'], tip: "'하염없이'가 바른 표기" },
-      { q: '‘모두가 ___ 박수를 쳤다.’ 빈칸에 바른 표기는?', opts: ['한꺼번에', '한꺼번애', '한거번에', '한꺼뻔에'], tip: "'한꺼번에'가 바른 표기" },
-      { q: '‘갑자기 ___ 생각이 났다.’ 빈칸에 바른 표기는?', opts: ['문득', '문뜩', '문득이', '문뜻'], tip: "'문득'이 바른 표기" },
-      { q: '‘그 일은 ___ 잊어버렸다.’ 빈칸에 바른 표기는?', opts: ['까맣게', '까막게', '까맞게', '까맣께'], tip: "'까맣다' → '까맣게'" },
-      { q: '‘친구가 ___ 도착했다.’ 빈칸에 바른 표기는?', opts: ['일찍이', '일찍히', '일찌기', '일찍니'], tip: "'일찍이'가 바른 표기" },
-      { q: '‘옷이 ___ 젖었다.’ 빈칸에 바른 표기는?', opts: ['흠뻑', '흠벅', '훔뻑', '흠뻒'], tip: "'흠뻑'이 바른 표기" },
-      { q: '‘마음이 ___ 놓였다.’ 빈칸에 바른 표기는?', opts: ['한결', '한켤', '한껄', '한걸'], tip: "'한결'이 바른 표기" }
-    ],
-    mid: [
       { q: '잠재된 슬기나 재능을 일깨워 줄 때 쓰는 말은?', opts: ['계발', '개발', '개괄', '계도'], tip: '자기 계발(啓發), 토지 개발(開發)' },
       { q: '안건을 검토해 최종 승인하는 것을 뜻하는 말은?', opts: ['결재', '결제', '결산', '결의'], tip: '서류 승인=결재(決裁), 대금 지급=결제(決濟)' },
       { q: '더 높은 단계로 오르기 위해 어떤 행동을 피함은?', opts: ['지양', '지향', '배양', '소양'], tip: '피함=지양(止揚), 향함=지향(志向)' },
@@ -807,7 +876,7 @@ window.QuizBank = (function () {
       { q: '‘질서가 정연하여 조금도 어지럽지 않음’을 뜻하는 사자성어는?', opts: ['일사불란', '일사천리', '일목요연', '일편단심'], tip: '一絲不亂' },
       { q: '‘한눈에 보아도 분명하게 알 수 있음’을 뜻하는 사자성어는?', opts: ['일목요연', '일사불란', '일목십행', '명약관화'], tip: '一目瞭然' }
     ],
-    hard: [
+    mid: [
       { q: '안내 소책자(pamphlet)의 바른 외래어 표기는?', opts: ['팸플릿', '팜플렛', '팸플렛', '팜플릿'], tip: '외래어 표기법: 팸플릿(pamphlet)' },
       { q: '설문조사(enquête)의 바른 외래어 표기는?', opts: ['앙케트', '앙케이트', '앙퀘트', '앙퀘이트'], tip: '외래어 표기법: 앙케트(enquête)' },
       { q: '터무니없는 말(nonsense)의 바른 외래어 표기는?', opts: ['난센스', '넌센스', '넌쎈스', '난쎈스'], tip: '외래어 표기법: 난센스(nonsense)' },
@@ -873,6 +942,73 @@ window.QuizBank = (function () {
       { q: '‘죽어서도 잊지 않고 은혜를 갚음’을 뜻하는 사자성어는?', opts: ['결초보은', '각골난망', '백골난망', '은혜보답'], tip: '結草報恩' },
       { q: '‘가르치고 배우면서 스승과 제자가 함께 성장함’을 뜻하는 사자성어는?', opts: ['교학상장', '청출어람', '온고지신', '절차탁마'], tip: '敎學相長' },
       { q: '‘옥을 갈고 닦듯 학문과 덕행을 끊임없이 연마함’을 뜻하는 사자성어는?', opts: ['절차탁마', '교학상장', '형설지공', '주경야독'], tip: '切磋琢磨' }
+    ],
+    hard: [
+      { q: '‘그 일은 내가 ___ 맡겠다.’(전적으로) 빈칸에 바른 표기는?', opts: ['도맡아', '도맞아', '도맡어', '도맛아'], tip: '‘도맡다’가 바른 표기' },
+      { q: '‘매번 빠짐없이’를 뜻하는 부사의 바른 표기는?', opts: ['번번이', '번번히', '번번니', '번번다'], tip: '‘번번이’가 바른 표기' },
+      { q: '‘틈이 날 때마다’를 뜻하는 부사의 바른 표기는?', opts: ['틈틈이', '틈틈히', '틈틈니', '틈틈리'], tip: '‘틈틈이’가 바른 표기' },
+      { q: '‘구석구석 빠짐없이’를 뜻하는 부사의 바른 표기는?', opts: ['샅샅이', '샅샅히', '삿삿이', '샅사치'], tip: '‘샅샅이’가 바른 표기' },
+      { q: '‘자칫 그렇게 될 뻔하게’를 뜻하는 부사의 바른 표기는?', opts: ['하마터면', '하마트면', '하마터멘', '하마트멘'], tip: '‘하마터면’이 바른 표기' },
+      { q: '‘나 이제 ___!’(어찌해야 할지 모를 때) 빈칸에 바른 표기는?', opts: ['어떡해', '어떻게', '어떻해', '어떡헤'], tip: '‘어떻게 해’의 준말은 ‘어떡해’' },
+      { q: '‘마음을 진정하지 못하고 초조해하다’의 바른 표기는?', opts: ['안절부절못하다', '안절부절하다', '안절부절다', '안절부절해다'], tip: '‘안절부절못하다’가 바른 표기' },
+      { q: '‘쓰러져도 다시 일어나는 인형’의 바른 표기는?', opts: ['오뚝이', '오뚜기', '오뚝히', '오뚜비'], tip: '표준어는 ‘오뚝이’(‘오뚜기’는 상표명)' },
+      { q: '‘불 위에 고기를 굽는 쇠그물’의 바른 표기는?', opts: ['석쇠', '석회', '석외', '석쇄'], tip: '‘석쇠’가 바른 표기' },
+      { q: '‘주저하지 않고’의 뜻으로 쓰는 바른 표현은?', opts: ['서슴지', '서슴치', '서스름', '서슴히'], tip: '‘서슴다’의 부정 표현은 ‘서슴지’' },
+      { q: '‘어찌할 바를 모르고 갈피를 못 잡음’의 바른 표기는?', opts: ['갈팡질팡', '갈팡질값', '갈팡지팡', '가랑질팡'], tip: '‘갈팡질팡’이 바른 표기' },
+      { q: '‘도저히 될 수 없음’을 뜻하는 바른 표기는?', opts: ['어림없다', '어림업다', '얼림없다', '어림없따'], tip: '‘어림없다’가 바른 표기' },
+      { q: '‘그대로인 상태로’라는 뜻을 나타내는 의존 명사의 바른 표기는?', opts: ['채', '째', '체', '차'], tip: '‘-은 채’로 쓰는 의존 명사' },
+      { q: '‘식구가 적어 간단하다’의 바른 표기는?', opts: ['단출하다', '단촐하다', '단출히다', '단추라다'], tip: '‘단출하다’가 바른 표기' },
+      { q: '‘길이가 꽤 짧다’의 바른 표기는?', opts: ['짤막하다', '짤박하다', '잘막하다', '짤막히다'], tip: '‘짤막하다’가 바른 표기' },
+      { q: '‘본래부터’를 뜻하는 부사의 바른 표기는?', opts: ['워낙', '우낙', '워락', '원낙'], tip: '‘워낙’이 바른 표기' },
+      { q: '‘대수롭지 않게’를 뜻하는 부사의 바른 표기는?', opts: ['한갓', '한갖', '한갔', '한것'], tip: '‘한갓’이 바른 표기' },
+      { q: '‘흐트러짐 없이 온전하게’라는 뜻의 바른 표기는?', opts: ['오롯이', '오롯히', '오롯니', '오로지'], tip: '온전함=‘오롯이’, 유일함=‘오로지’' },
+      { q: '‘몹시 지겨워 견디기 어려운 느낌’의 바른 표기는?', opts: ['싫증', '실증', '싣증', '실쯩'], tip: '‘싫증(싫은 증)’이 바른 표기' },
+      { q: '‘메슥거리며 토할 듯한 느낌’의 바른 표기는?', opts: ['메스껍다', '매스껍다', '메시껍다', '매시껍다'], tip: '‘메스껍다’가 바른 표기' },
+      { q: '‘어림하여 헤아림’의 바른 표기는?', opts: ['짐작', '짐짝', '집작', '짐장'], tip: '‘짐작’이 바른 표기' },
+      { q: '리듬(rhythm)의 바른 외래어 표기는?', opts: ['리듬', '리둠', '리들', '리즘'], tip: '외래어 표기법: 리듬' },
+      { q: '스타디움(stadium)의 바른 외래어 표기는?', opts: ['스타디움', '스타디엄', '스태디움', '스타디유'], tip: '외래어 표기법: 스타디움' },
+      { q: '카푸치노(cappuccino)의 바른 외래어 표기는?', opts: ['카푸치노', '카프치노', '카푸치오', '카페치노'], tip: '외래어 표기법: 카푸치노' },
+      { q: '마카로니(macaroni)의 바른 외래어 표기는?', opts: ['마카로니', '마카로미', '마까로니', '마카로네'], tip: '외래어 표기법: 마카로니' },
+      { q: '아카데미(academy)의 바른 외래어 표기는?', opts: ['아카데미', '아까데미', '악카데미', '아카데미어'], tip: '외래어 표기법: 아카데미' },
+      { q: '시소(seesaw)의 바른 외래어 표기는?', opts: ['시소', '시쏘', '씨소', '시소우'], tip: '외래어 표기법: 시소' },
+      { q: '넥타이(necktie)의 바른 외래어 표기는?', opts: ['넥타이', '넥타이어', '네타이', '넥다이'], tip: '외래어 표기법: 넥타이' },
+      { q: '드라이브(drive)의 바른 외래어 표기는?', opts: ['드라이브', '드라이부', '드라이프', '드라입'], tip: '외래어 표기법: 드라이브' },
+      { q: '로켓(rocket)의 바른 외래어 표기는?', opts: ['로켓', '로케트', '로겟', '로켙'], tip: '외래어 표기법: 로켓' },
+      { q: '케첩(ketchup)의 바른 외래어 표기는?', opts: ['케첩', '케찹', '켓찹', '케쳅'], tip: '외래어 표기법: 케첩' },
+      { q: '골키퍼(goalkeeper)의 바른 외래어 표기는?', opts: ['골키퍼', '골키포', '골키페', '고키퍼'], tip: '외래어 표기법: 골키퍼' },
+      { q: '아마추어(amateur)의 바른 외래어 표기는?', opts: ['아마추어', '아마츄어', '아마추워', '아마춰'], tip: '외래어 표기법: 아마추어' },
+      { q: '프레젠테이션(presentation)의 바른 외래어 표기는?', opts: ['프레젠테이션', '프리젠테이션', '프레젠테이숀', '프리젠테이숀'], tip: '외래어 표기법: 프레젠테이션' },
+      { q: '리모컨(remote control)의 바른 외래어 표기는?', opts: ['리모컨', '리모콘', '리모컨트', '리모콘트'], tip: '외래어 표기법: 리모컨' },
+      { q: '‘사슴을 가리키며 말이라고 한다’는 뜻으로, 사실을 왜곡해 남을 속임을 이르는 사자성어는?', opts: ['지록위마', '지녹위마', '지록위말', '지녹위말'], tip: '指鹿爲馬' },
+      { q: '‘입술이 없으면 이가 시리다’는 뜻으로, 서로 도움을 주고받는 관계를 이르는 사자성어는?', opts: ['순망치한', '순망치안', '순망치간', '순망치함'], tip: '脣亡齒寒' },
+      { q: '‘그루터기를 지키며 토끼를 다시 잡으려 함’을 뜻하는 사자성어는?', opts: ['수주대토', '각주구검', '망양보뢰', '수어지교'], tip: '守株待兔' },
+      { q: '‘은혜를 배반하고 덕을 잊음’을 뜻하는 사자성어는?', opts: ['배은망덕', '배은망도', '패은망덕', '배은망옥'], tip: '背恩忘德' },
+      { q: '‘매듭을 묶은 사람이 풀어야 한다’는 뜻의 사자성어는?', opts: ['결자해지', '결자해기', '결자해치', '열자해지'], tip: '結者解之' },
+      { q: '‘옳고 그름을 따지지 않고 그저 닥치는 대로 처리함’을 뜻하는 사자성어는?', opts: ['불문곡직', '불원천리', '불구대천', '불문가지'], tip: '不問曲直' },
+      { q: '‘물건을 보면 갖고 싶은 마음이 생김’을 뜻하는 사자성어는?', opts: ['견물생심', '견물생신', '건물생심', '견물성심'], tip: '見物生心' },
+      { q: '‘가난할 때 함께 고생한 아내’를 뜻하는 사자성어는?', opts: ['조강지처', '조강지쳐', '조강지취', '조강지서'], tip: '糟糠之妻' },
+      { q: '‘잘못을 고치고 착하게 됨’을 뜻하는 사자성어는?', opts: ['개과천선', '개과처선', '개화천선', '개과전선'], tip: '改過遷善' },
+      { q: '‘짙은 안개 속처럼 갈피를 잡을 수 없는 상태’를 뜻하는 사자성어는?', opts: ['오리무중', '오리안개', '오리지중', '오리무종'], tip: '五里霧中' },
+      { q: '‘모래 위에 지은 누각’처럼 기초가 튼튼하지 못한 것을 뜻하는 사자성어는?', opts: ['사상누각', '사상루각', '상상누각', '사공누각'], tip: '沙上樓閣' },
+      { q: '‘섶에 누워 쓸개를 맛본다’는 뜻으로, 원수를 갚기 위해 고생을 참음은?', opts: ['와신상담', '와신상심', '와신담상', '화신상담'], tip: '臥薪嘗膽' },
+      { q: '‘여러 사람의 입을 막기 어렵다’는 뜻의 사자성어는?', opts: ['중구난방', '중구난설', '중구난변', '다구난방'], tip: '衆口難防' },
+      { q: '‘많으면 많을수록 더 좋음’을 뜻하는 사자성어는?', opts: ['다다익선', '다다익손', '다다익금', '다다익상'], tip: '多多益善' },
+      { q: '‘찾아오는 사람이 많아 집 앞이 시장처럼 된다’는 뜻의 사자성어는?', opts: ['문전성시', '문전성사', '문전시장', '문전성씨'], tip: '門前成市' },
+      { q: '‘전에는 들어본 적이 없는 신기한 일’을 뜻하는 사자성어는?', opts: ['전대미문', '전대문미', '전무후무', '미문전대'], tip: '前代未聞' },
+      { q: '‘한결같은 정성’을 뜻하는 사자성어는?', opts: ['일편단심', '일편단성', '일편담심', '일편단신'], tip: '一片丹心' },
+      { q: '‘임금의 자손이나 매우 귀여운 자손’을 뜻하는 사자성어는?', opts: ['금지옥엽', '금지옥업', '금지옥섭', '금자옥엽'], tip: '金枝玉葉' },
+      { q: '‘개똥벌레 빛과 눈빛으로 공부한 노력’을 뜻하는 사자성어는?', opts: ['형설지공', '형설지고', '형설지강', '형성지공'], tip: '螢雪之功' },
+      { q: '‘꾸준히 하면 이룰 수 있다’는 뜻으로, 태산을 옮긴 노인 이야기에서 나온 사자성어는?', opts: ['우공이산', '우공이수', '우공산이', '이산우공'], tip: '愚公移山' },
+      { q: '‘적을 알고 나를 알면 백 번 싸워도 위태롭지 않다’는 뜻의 사자성어는?', opts: ['지피지기', '지기지피', '지피지적', '지피지아'], tip: '知彼知己' },
+      { q: '‘맹자의 어머니가 교육 환경을 위해 세 번 이사했다’는 데서 나온 사자성어는?', opts: ['맹모삼천', '맹모삼선', '맹모이천', '맹모삼천지교'], tip: '孟母三遷' },
+      { q: '‘원수 같은 사람이 한 배를 탔다’는 뜻의 사자성어는?', opts: ['오월동주', '오월동선', '오월동차', '월오동주'], tip: '吳越同舟' },
+      { q: '‘물과 물고기처럼 떼려야 뗄 수 없는 사이’를 뜻하는 사자성어는?', opts: ['수어지교', '수어지우', '수어지심', '수어지향'], tip: '水魚之交' },
+      { q: '‘아침에 내린 명령을 저녁에 바꾼다’는 뜻의 사자성어는?', opts: ['조령모개', '조령석개', '조령모해', '조령모변'], tip: '朝令暮改' },
+      { q: '‘세 번 초가집을 찾아갔다’는 뜻으로, 인재를 정성껏 모심을 이르는 사자성어는?', opts: ['삼고초려', '삼고초가', '삼고초당', '삼고초옥'], tip: '三顧草廬' },
+      { q: '‘자나 깨나 잊지 못함’을 뜻하는 사자성어는?', opts: ['오매불망', '오매불만', '오매불방', '오매불상'], tip: '寤寐不忘' },
+      { q: '‘여러 사람이 입은 달라도 한 목소리로 말함’을 뜻하는 사자성어는?', opts: ['이구동성', '이구동명', '이구동의', '이구동심'], tip: '異口同聲' },
+      { q: '‘너무 놀라 얼굴빛이 변함’을 뜻하는 사자성어는?', opts: ['아연실색', '아연실상', '아연색실', '아연망색'], tip: '啞然失色' },
+      { q: '‘남을 업신여겨 조금도 꺼리지 않음’을 뜻하는 사자성어는?', opts: ['안하무인', '안하무적', '안하유인', '안하무례'], tip: '眼下無人' }
     ]
   };
 
@@ -895,72 +1031,6 @@ window.QuizBank = (function () {
      ========================================================= */
   var TRIVIA = {
     easy: [
-      { q: '태양계에서 가장 큰 행성은?', opts: ['목성', '토성', '지구', '해왕성'], tip: '목성' },
-      { q: '한글을 창제한 조선의 왕은?', opts: ['세종대왕', '태조', '정조', '영조'], tip: '세종대왕' },
-      { q: '임진왜란이 일어난 해는?', opts: ['1592년', '1492년', '1692년', '1792년'], tip: '1592년' },
-      { q: '3·1 운동이 일어난 해는?', opts: ['1919년', '1909년', '1929년', '1945년'], tip: '1919년' },
-      { q: '대한민국이 광복을 맞이한 해는?', opts: ['1945년', '1943년', '1948년', '1950년'], tip: '1945년' },
-      { q: '세계에서 면적이 가장 넓은 나라는?', opts: ['러시아', '캐나다', '중국', '미국'], tip: '러시아' },
-      { q: '만유인력의 법칙을 발표한 과학자는?', opts: ['뉴턴', '아인슈타인', '갈릴레오', '케플러'], tip: '아이작 뉴턴' },
-      { q: '2024년 노벨 문학상을 수상한 한국 작가는?', opts: ['한강', '김초엽', '박경리', '황석영'], tip: '한강' },
-      { q: '서울특별시의 자치구는 모두 몇 개일까?', opts: ['25개', '20개', '30개', '18개'], tip: '25개 자치구' },
-      { q: '지구 대기에서 가장 큰 비중(약 78%)을 차지하는 기체는?', opts: ['질소', '산소', '아르곤', '이산화탄소'], tip: '질소 약 78%, 산소 약 21%' },
-      { q: '호주의 수도는?', opts: ['캔버라', '시드니', '멜버른', '퍼스'], tip: '호주 수도는 캔버라' },
-      { q: '캐나다의 수도는?', opts: ['오타와', '토론토', '밴쿠버', '몬트리올'], tip: '캐나다 수도는 오타와' },
-      { q: '브라질의 수도는?', opts: ['브라질리아', '리우데자네이루', '상파울루', '살바도르'], tip: '브라질 수도는 브라질리아' },
-      { q: '튀르키예의 수도는?', opts: ['앙카라', '이스탄불', '이즈미르', '안탈리아'], tip: '튀르키예 수도는 앙카라' },
-      { q: '노벨상 시상 분야에 포함되지 않는 학문은?', opts: ['수학', '경제학', '생리의학', '문학'], tip: '수학은 필즈상·아벨상' },
-      { q: 'UN 안전보장이사회 상임이사국은 모두 몇 개국?', opts: ['5개국', '7개국', '10개국', '15개국'], tip: '미·영·프·중·러 5개국' },
-      { q: '인플레이션이 지속될 때 화폐의 실질 구매력은?', opts: ['하락한다', '상승한다', '변함없다', '2배가 된다'], tip: '물가 상승 → 화폐 실질가치 하락' },
-      { q: '웹페이지의 구조를 작성하는 표준 마크업 언어는?', opts: ['HTML', 'SQL', 'TCP', 'JPEG'], tip: 'HyperText Markup Language' },
-      { q: '인체에서 가장 큰 기관(장기)은?', opts: ['피부', '간', '폐', '위'], tip: '피부' },
-      { q: '태양계에서 가장 뜨거운 행성은?', opts: ['금성', '수성', '화성', '목성'], tip: '두꺼운 CO₂ 온실효과로 금성이 최고온' },
-      { q: '태양계에서 태양에 가장 가까운 행성은?', opts: ['수성', '금성', '지구', '화성'], tip: '수성-금성-지구-화성 순' },
-      { q: '대한민국의 국보 제1호(현 지정번호 폐지 전 1호) 문화재는?', opts: ['숭례문', '흥인지문', '불국사', '첨성대'], tip: '서울 숭례문(남대문)' },
-      { q: '대한민국 최초의 한글 소설로 알려진 작품은?', opts: ['홍길동전', '춘향전', '심청전', '구운몽'], tip: '허균의 《홍길동전》' },
-      { q: '세계에서 가장 긴 강 중 하나로 이집트를 흐르는 강은?', opts: ['나일강', '아마존강', '양쯔강', '도나우강'], tip: '아프리카 나일강' },
-      { q: '세계에서 가장 높은 산은?', opts: ['에베레스트산', 'K2', '킬리만자로', '몽블랑'], tip: '히말라야 에베레스트(8,848m)' },
-      { q: '대한민국에서 가장 높은 산은?', opts: ['한라산', '지리산', '설악산', '북한산'], tip: '제주 한라산(1,947m)' },
-      { q: '우리나라에서 가장 긴 강은?', opts: ['낙동강', '한강', '금강', '영산강'], tip: '낙동강(약 510km)' },
-      { q: '물의 화학식은?', opts: ['H₂O', 'CO₂', 'NaCl', 'O₂'], tip: '수소 2 + 산소 1 = H₂O' },
-      { q: '소금(염화나트륨)의 화학식은?', opts: ['NaCl', 'H₂O', 'HCl', 'CaCO₃'], tip: 'NaCl(염화나트륨)' },
-      { q: '식물이 빛 에너지를 이용해 양분을 만드는 작용은?', opts: ['광합성', '호흡', '증산', '발효'], tip: '광합성' },
-      { q: '지구가 태양 주위를 한 바퀴 도는 운동을 무엇이라 할까?', opts: ['공전', '자전', '회전', '세차'], tip: '공전(약 365일)' },
-      { q: '지구가 스스로 축을 중심으로 하루에 한 바퀴 도는 운동은?', opts: ['자전', '공전', '편향', '진동'], tip: '자전(약 24시간)' },
-      { q: '달이 태양을 가려 낮에 어두워지는 천문 현상은?', opts: ['일식', '월식', '유성우', '오로라'], tip: '태양-달-지구 순: 일식' },
-      { q: '지구의 그림자에 달이 가려지는 천문 현상은?', opts: ['월식', '일식', '백야', '극야'], tip: '태양-지구-달 순: 월식' },
-      { q: '고려를 건국한 왕은?', opts: ['태조 왕건', '광종', '성종', '공민왕'], tip: '918년 태조 왕건' },
-      { q: '조선을 건국한 왕은?', opts: ['태조 이성계', '태종 이방원', '세종', '세조'], tip: '1392년 태조 이성계' },
-      { q: '임진왜란 때 거북선을 이끌고 한산도 대첩을 승리로 이끈 장군은?', opts: ['이순신', '권율', '강감찬', '을지문덕'], tip: '충무공 이순신' },
-      { q: '행주대첩을 승리로 이끈 조선의 장군은?', opts: ['권율', '이순신', '김시민', '곽재우'], tip: '권율 장군' },
-      { q: '귀주대첩에서 거란군을 크게 물리친 고려의 장군은?', opts: ['강감찬', '서희', '윤관', '최영'], tip: '1019년 강감찬 귀주대첩' },
-      { q: '살수대첩에서 수나라 대군을 물리친 고구려의 장군은?', opts: ['을지문덕', '연개소문', '광개토대왕', '온달'], tip: '612년 을지문덕 살수대첩' },
-      { q: '미국의 수도는?', opts: ['워싱턴 D.C.', '뉴욕', '로스앤젤레스', '시카고'], tip: '미국 수도는 워싱턴 D.C.' },
-      { q: '이탈리아의 수도는?', opts: ['로마', '밀라노', '베네치아', '나폴리'], tip: '이탈리아 수도는 로마' },
-      { q: '독일의 수도는?', opts: ['베를린', '뮌헨', '프랑크푸르트', '함부르크'], tip: '독일 수도는 베를린' },
-      { q: '스페인의 수도는?', opts: ['마드리드', '바르셀로나', '세비야', '발렌시아'], tip: '스페인 수도는 마드리드' },
-      { q: '베트남의 수도는?', opts: ['하노이', '호찌민', '다낭', '나트랑'], tip: '베트남 수도는 하노이' },
-      { q: '인도의 수도는?', opts: ['뉴델리', '뭄바이', '방갈로르', '콜카타'], tip: '인도 수도는 뉴델리' },
-      { q: '뉴질랜드의 수도는?', opts: ['웰링턴', '오클랜드', '크라이스트처치', '퀸스타운'], tip: '뉴질랜드 수도는 웰링턴' },
-      { q: '오스트리아의 수도는?', opts: ['빈', '잘츠부르크', '그라츠', '인스브루크'], tip: '오스트리아 수도는 빈(비엔나)' },
-      { q: '이집트의 수도는?', opts: ['카이로', '알렉산드리아', '룩소르', '기자'], tip: '이집트 수도는 카이로' },
-      { q: '인간의 정상 체온에 가장 가까운 온도는?', opts: ['36.5℃', '34.5℃', '38.5℃', '39.5℃'], tip: '정상 체온 약 36.5℃' },
-      { q: '혈액 속에서 산소를 운반하는 세포는?', opts: ['적혈구', '백혈구', '혈소판', '혈장'], tip: '적혈구(헤모글로빈)' },
-      { q: '상처가 났을 때 혈액을 응고시키는 혈액 성분은?', opts: ['혈소판', '적혈구', '백혈구', '림프구'], tip: '혈소판' },
-      { q: '소리가 전달될 수 없는 공간은?', opts: ['진공', '물속', '공기 중', '철로'], tip: '소리는 매질이 필요한 파동 → 진공 전파 불가' },
-      { q: '컴퓨터의 중앙처리장치를 뜻하는 약자는?', opts: ['CPU', 'RAM', 'SSD', 'USB'], tip: 'Central Processing Unit' },
-      { q: '컴퓨터 전원을 끄면 내용이 사라지는 휘발성 주기억장치는?', opts: ['RAM', 'SSD', 'HDD', 'ROM'], tip: 'RAM(Random Access Memory)' },
-      { q: '국제올림픽위원회(IOC)의 오륜기 5개 고리가 상징하는 것은?', opts: ['5대륙', '5대양', '5개 종목', '5개 언어'], tip: '아시아·아프리카·아메리카·유럽·오세아니아 5대륙' },
-      { q: '세계에서 인구가 가장 많은 나라(2024년 이후 기준)는?', opts: ['인도', '중국', '미국', '인도네시아'], tip: '2023년 이후 인도가 세계 1위' },
-      { q: '레오나르도 다빈치가 그린 대표 초상화 작품은?', opts: ['모나리자', '별이 빛나는 밤', '절규', '진주 귀걸이를 한 소녀'], tip: '루브르 박물관 소장 《모나리자》' },
-      { q: '빈센트 반 고흐의 대표작은?', opts: ['별이 빛나는 밤', '모나리자', '최후의 만찬', '게르니카'], tip: '반 고흐 《별이 빛나는 밤》' },
-      { q: '파블로 피카소가 스페인 내전의 참상을 그린 대표작은?', opts: ['게르니카', '절규', '해바라기', '수련'], tip: '피카소 《게르니카》' },
-      { q: '우리나라 최초의 국립공원으로 지정된 산은?', opts: ['지리산', '설악산', '한라산', '속리산'], tip: '1967년 지리산 국립공원 1호' },
-      { q: '1기압에서 순수한 물이 끓는 온도는?', opts: ['100℃', '90℃', '110℃', '80℃'], tip: '1기압 끓는점 100℃' },
-      { q: '지구에서 가장 넓은 대양(바다)은?', opts: ['태평양', '대서양', '인도양', '북극해'], tip: '태평양' },
-      { q: '유엔(UN) 본부가 위치한 도시는?', opts: ['뉴욕', '제네바', '워싱턴 D.C.', '파리'], tip: '미국 뉴욕' }
-    ],
-    mid: [
       { q: '스위스의 실질적 수도(연방정부 소재지)는?', opts: ['베른', '취리히', '제네바', '바젤'], tip: '스위스 수도는 베른' },
       { q: '훈민정음이 공식 반포된 해는?', opts: ['1446년', '1443년', '1450년', '1438년'], tip: '1443년 창제, 1446년 반포' },
       { q: '갑오개혁이 단행된 해는?', opts: ['1894년', '1884년', '1897년', '1905년'], tip: '1894년 갑오개혁' },
@@ -1027,7 +1097,7 @@ window.QuizBank = (function () {
       { q: '《고용, 이자 및 화폐의 일반이론》으로 거시경제학을 연 학자는?', opts: ['존 메이너드 케인스', '애덤 스미스', '칼 마르크스', '프리드리히 하이에크'], tip: '1936년 케인스 《일반이론》' },
       { q: '《종의 기원》을 발표해 자연선택 진화론을 제시한 생물학자는?', opts: ['찰스 다윈', '그레고어 멘델', '루이 파스퇴르', '알렉산더 플레밍'], tip: '1859년 찰스 다윈 《종의 기원》' }
     ],
-    hard: [
+    mid: [
       { q: '이미 지출해 회수할 수 없어 합리적 선택에서 배제해야 할 비용은?', opts: ['매몰비용', '한계비용', '기회비용', '거래비용'], tip: '매몰비용(Sunk Cost)' },
       { q: '시가총액을 순자산(자본총계)으로 나눈 투자 지표는?', opts: ['PBR', 'PER', 'ROE', 'ROA'], tip: 'PBR = 시가총액÷순자산' },
       { q: '정보 비대칭으로 거래 전 시장에 저품질 상품만 남는 현상은?', opts: ['역선택', '도덕적 해이', '무임승차', '구축효과'], tip: '거래 전=역선택' },
@@ -1093,6 +1163,74 @@ window.QuizBank = (function () {
       { q: '프로세스들이 서로 상대방이 가진 자원을 기다리며 무한 대기하는 상태는?', opts: ['교착 상태(Deadlock)', '경쟁 상태(Race)', '기아 상태(Starvation)', '스래싱(Thrashing)'], tip: 'Deadlock(교착 상태)' },
       { q: '데이터베이스 트랜잭션의 4대 성질(ACID)에서 A가 뜻하는 것은?', opts: ['원자성(Atomicity)', '가용성(Availability)', '비동기성(Async)', '인증성(Auth)'], tip: 'Atomicity·Consistency·Isolation·Durability' },
       { q: '탄소 원자가 육각형 벌집 모양의 단일 원자층으로 배열된 신소재는?', opts: ['그래핀', '풀러렌', '탄소나노튜브', '실리콘카바이드'], tip: '2차원 탄소 신소재 그래핀(Graphene)' }
+    ],
+    hard: [
+      { q: '고려 태조 왕건이 후대 왕들이 지켜야 할 지침으로 남긴 10개의 유훈은?', opts: ['훈요10조', '시무28조', '정계', '계백료서'], tip: '왕건이 남긴 훈요10조' },
+      { q: '고려 광종이 호족 세력을 약화시키기 위해 노비를 양인으로 편입한 제도는?', opts: ['노비안검법', '노비법', '직전법', '전민변정도감'], tip: '956년 광종의 노비안검법' },
+      { q: '조선 태종이 왕권 강화를 위해 6조가 국왕에게 직접 보고하게 한 제도는?', opts: ['6조 직계제', '의정부 서사제', '3사 간언제', '현량과'], tip: '태종 때 실시한 6조 직계제' },
+      { q: '조선 중종 때 조광조가 건의하여 천거로 인재를 뽑게 한 제도는?', opts: ['현량과', '별시', '알성시', '초집'], tip: '1519년 현량과' },
+      { q: '1597년 정유재란 때 명량해협에서 대승을 거둔 장군은?', opts: ['이순신', '권율', '김시민', '곽재우'], tip: '정유재란 명량대첩(1597)' },
+      { q: '1636년 병자호란을 일으킨 청 태종에게 조선이 1637년 항복을 한 곳은?', opts: ['삼전도', '강화도', '남한산성', '봉황대'], tip: '1637년 삼전도 항복' },
+      { q: '고구려 장수왕이 427년 도읍을 옮긴 곳은?', opts: ['평양', '국내성', '졸본', '한성'], tip: '427년 평양 천도' },
+      { q: '475년 고구려의 공격으로 한성이 함락된 뒤 백제가 도읍을 옮긴 곳은?', opts: ['웅진(공주)', '사비(부여)', '익산', '나주'], tip: '475년 문주왕의 웅진 천도' },
+      { q: '대조영이 698년에 세운 나라가 국호를 ‘발해’로 바꾼 해는?', opts: ['713년', '698년', '726년', '755년'], tip: '698년 진 건국 → 713년 발해로 개칭' },
+      { q: '고려 때 몽골의 침입에 맞서 1232년 강화도로 천도를 단행한 권력자는?', opts: ['최우', '최충헌', '김준', '임연'], tip: '1232년 최우의 강화 천도' },
+      { q: '조선 효종 때 청을 정벌하려는 북벌을 주도한 대표적 인물은?', opts: ['송시열', '김육', '채제공', '정약용'], tip: '효종의 북벌을 주도한 송시열' },
+      { q: '1894년 동학농민군이 전주성에서 정부군과 맺은 합의는?', opts: ['전주화약', '강화도조약', '제물포조약', '을사늑약'], tip: '1894년 전주화약' },
+      { q: '1910년 8월 대한제국이 일본에 국권을 빼앗긴 조약은?', opts: ['한일병합조약', '을사늑약', '정미7조약', '기유각서'], tip: '1910년 한일병합조약' },
+      { q: '1940년대 일제가 조선인에게 일본식 성과 이름을 쓰게 한 정책은?', opts: ['창씨개명', '황국신민화', '조선교육령', '산미증식계획'], tip: '1940년 시행된 창씨개명' },
+      { q: '일제가 1919년 3·1 운동 이후 무단통치를 대신해 내세운 통치 방식은?', opts: ['문화통치', '무단통치', '헌병통치', '산미증식'], tip: '1920년대 문화통치' },
+      { q: '1953년 체결되어 1954년 발효된, 한미 간의 상호 방위 조약은?', opts: ['한미상호방위조약', '한미행정협정', '한미FTA', '한미원자력협정'], tip: '1953년 체결, 1954년 발효' },
+      { q: '1972년 박정희 정부가 장기 집권을 위해 개정한 헌법은?', opts: ['유신헌법', '발췌개헌', '3공화국 헌법', '5공화국 헌법'], tip: '1972년 유신헌법' },
+      { q: '1270년 강화도에서 출발해 진도·제주로 옮겨가며 몽골에 항전한 부대를 이끈 인물은?', opts: ['배중손', '김통정', '최영', '서희'], tip: '삼별초 항쟁을 이끈 배중손' },
+      { q: '미국 《독립선언문》의 초안을 주로 작성한 인물은?', opts: ['토머스 제퍼슨', '조지 워싱턴', '벤저민 프랭클린', '존 애덤스'], tip: '제퍼슨이 초안 작성' },
+      { q: '1789년 프랑스 혁명이 시작된 사건은?', opts: ['바스티유 감옥 습격', '루이16세 처형', '나폴레옹 쿠데타', '전국 3부 회의'], tip: '1789년 7월 14일 바스티유 습격' },
+      { q: '1914년 제1차 세계대전의 직접적 발단이 된 사건은?', opts: ['사라예보 사건', '베르사유 조약', '뮌헨 협정', '대공황'], tip: '1914년 사라예보 사건' },
+      { q: '제2차 세계대전 뒤 유럽 부흥을 위해 미국이 추진한 원조 계획은?', opts: ['마셜 플랜', '트루먼 독트린', '브레턴우즈 체제', '플라자 합의'], tip: '1947년 마셜 플랜' },
+      { q: '1991년 소련 해체 뒤 러시아의 초대 대통령이 된 인물은?', opts: ['보리스 옐친', '미하일 고르바초프', '블라디미르 푸틴', '레오니드 브레즈네프'], tip: '보리스 옐친' },
+      { q: '2020년 유럽연합(EU)에서 탈퇴한 국가는?', opts: ['영국', '프랑스', '덴마크', '헝가리'], tip: '2020년 브렉시트(영국)' },
+      { q: '아프리카 대륙에서 면적이 가장 넓은 나라는?', opts: ['알제리', '콩고민주공화국', '수단', '리비아'], tip: '알제리(약 238만 km²)' },
+      { q: '남아메리카에서 면적이 가장 넓은 나라는?', opts: ['브라질', '아르헨티나', '페루', '콜롬비아'], tip: '브라질' },
+      { q: '세계에서 가장 깊은 바다(해구)는?', opts: ['마리아나 해구', '푸에르토리코 해구', '자바 해구', '통가 해구'], tip: '마리아나 해구(약 1만 m)' },
+      { q: '세계에서 가장 큰 섬은?', opts: ['그린란드', '뉴기니', '보르네오', '마다가스카르'], tip: '그린란드' },
+      { q: '세계에서 가장 건조한 사막으로 알려진 곳은?', opts: ['아타카마 사막', '사하라 사막', '고비 사막', '칼라하리 사막'], tip: '남미 아타카마 사막' },
+      { q: '유엔(UN)이 세계 인권 선언을 채택한 해는?', opts: ['1948년', '1945년', '1950년', '1966년'], tip: '1948년 12월 10일 채택' },
+      { q: '실질 GDP가 2분기 연속 감소하는 경기 침체를 부르는 용어는?', opts: ['기술적 침체', '스태그플레이션', '디플레이션', '리플레이션'], tip: '기술적 침체(Technical Recession)' },
+      { q: '회계에서 ‘자산 = 부채 + ___’의 빈칸에 들어가는 것은?', opts: ['자본', '수익', '비용', '매출'], tip: '자산 = 부채 + 자본' },
+      { q: '중앙은행이 기준금리를 내려 경기를 부양하는 정책은?', opts: ['확장적 통화정책', '긴축적 통화정책', '확장적 재정정책', '긴축적 재정정책'], tip: '금리 인하·통화량 확대' },
+      { q: '한 나라의 수출액에서 수입액을 뺀 값을 뜻하는 용어는?', opts: ['무역수지', '경상수지', '재정수지', '소비자물가지수'], tip: '무역수지 = 수출 − 수입' },
+      { q: '화폐 가치가 상승해 물가가 지속적으로 하락하는 현상은?', opts: ['디플레이션', '인플레이션', '스태그플레이션', '리플레이션'], tip: '디플레이션(Deflation)' },
+      { q: '기업이 은행을 거치지 않고 자금을 조달하는 직접금융의 대표적 방법은?', opts: ['주식·채권 발행', '예금 예치', '은행 대출', '보험 가입'], tip: '직접금융 = 주식·채권 발행' },
+      { q: '한국거래소의 코스닥 시장이 출범한 해는?', opts: ['1996년', '1988년', '1992년', '2000년'], tip: '1996년 코스닥 출범' },
+      { q: '국제통화기금(IMF)의 특별인출권(SDR) 통화 바스켓에 포함되지 않는 통화는?', opts: ['한국 원', '미국 달러', '유로', '중국 위안'], tip: 'SDR = 달러·유로·위안·엔·파운드' },
+      { q: '명목 GDP에서 물가 변동의 영향을 제거한 지표는?', opts: ['실질 GDP', '잠재 GDP', '명목 GNI', '1인당 GDP'], tip: '실질 GDP' },
+      { q: '전류의 세기를 나타내는 국제단위는?', opts: ['암페어(A)', '볼트(V)', '옴(Ω)', '와트(W)'], tip: '전류의 단위는 암페어' },
+      { q: '전기 저항의 단위는?', opts: ['옴(Ω)', '암페어(A)', '쿨롬(C)', '헤르츠(Hz)'], tip: '저항의 단위는 옴' },
+      { q: '원자핵의 존재를 밝혀낸 실험은?', opts: ['러더퍼드의 알파 입자 산란 실험', '톰슨의 음극선 실험', '밀리컨의 기름방울 실험', '채드윅의 중성자 발견'], tip: '1911년 러더퍼드 알파 산란 실험' },
+      { q: 'DNA의 이중나선 구조를 밝힌 두 과학자는?', opts: ['왓슨과 크릭', '멘델과 다윈', '파스퇴르와 코흐', '퀴리와 아인슈타인'], tip: '1953년 왓슨과 크릭' },
+      { q: '원소 주기율표를 처음 만든 과학자는?', opts: ['드미트리 멘델레예프', '존 돌턴', '닐스 보어', '어니스트 러더퍼드'], tip: '1869년 멘델레예프' },
+      { q: '태양계 행성 중 자전축이 거의 눕혀져 옆으로 자전하는 행성은?', opts: ['천왕성', '해왕성', '토성', '화성'], tip: '천왕성 자전축 기울기 약 98°' },
+      { q: '2025년 기준 태양계에서 확인된 위성이 가장 많은 행성은?', opts: ['토성', '목성', '천왕성', '해왕성'], tip: '토성이 가장 많은 위성을 보유' },
+      { q: '지구 대기에서 약 0.04%를 차지하는 온실가스는?', opts: ['이산화탄소', '메테인', '아르곤', '오존'], tip: '이산화탄소 약 420ppm' },
+      { q: '세계에서 면적이 가장 큰 호수는?', opts: ['카스피해', '슈피리어호', '빅토리아호', '아랍호'], tip: '카스피해(약 37만 km²)' },
+      { q: '세계에서 가장 깊은 호수는?', opts: ['바이칼호', '탕가니카호', '슈피리어호', '빅토리아호'], tip: '바이칼호(최대 수심 약 1,642m)' },
+      { q: '전자의 전하량을 처음 정밀하게 측정한 실험은?', opts: ['밀리컨의 기름방울 실험', '러더퍼드 산란 실험', '톰슨의 음극선 실험', '광전효과 실험'], tip: '밀리컨 기름방울 실험' },
+      { q: 'RGB 색상 모드에서 R·G·B 각 채널이 8비트일 때 표현 가능한 색 수는?', opts: ['약 1,677만 가지', '약 6만 5천 가지', '약 256가지', '약 4,096가지'], tip: '256³ = 16,777,216가지' },
+      { q: '인터넷 프로토콜 IPv4 주소는 몇 비트로 구성되는가?', opts: ['32비트', '64비트', '128비트', '16비트'], tip: 'IPv4 = 32비트, IPv6 = 128비트' },
+      { q: 'CPU와 주기억장치의 속도 차이를 줄이기 위해 쓰는 고속 임시 메모리는?', opts: ['캐시 메모리', 'ROM', 'SSD', 'GPU'], tip: '캐시 메모리(Cache Memory)' },
+      { q: '‘반도체 집적도가 약 2년마다 두 배가 된다’는 법칙은?', opts: ['무어의 법칙', '메칼프의 법칙', '암달의 법칙', '무어의 역설'], tip: '무어의 법칙(Moore’s Law)' },
+      { q: '2024년 노벨 물리학상을 받은, 인공신경망·머신러닝 연구의 두 과학자는?', opts: ['존 홉필드와 제프리 힌턴', '알버트 아인슈타인과 닐스 보어', '팀 버너스리와 빈트 서프', '제임스 왓슨과 프랜시스 크릭'], tip: '2024년 노벨 물리학상: 홉필드·힌턴' },
+      { q: '2024년 노벨 화학상을 받은 단백질 구조 예측 연구를 이끈, AI 기업 딥마인드의 최고경영자는?', opts: ['데미스 허사비스', '제프리 힌턴', '샘 올트먼', '일리야 수츠케버'], tip: '2024년 노벨 화학상: 데미스 허사비스' },
+      { q: '중국 전한 시대에 《사기》를 지은 역사가는?', opts: ['사마천', '사마광', '공자', '반고'], tip: '사마천 《사기》' },
+      { q: '소크라테스의 제자로 《국가》를 저술한 그리스 철학자는?', opts: ['플라톤', '아리스토텔레스', '피타고라스', '헤라클레이토스'], tip: '플라톤 《국가》' },
+      { q: '《햄릿》 《맥베스》 등을 쓴 영국 극작가는?', opts: ['셰익스피어', '찰스 디킨스', '바이런', '버지니아 울프'], tip: '윌리엄 셰익스피어' },
+      { q: '《이방인》 《페스트》를 쓴 프랑스 작가이자 1957년 노벨 문학상 수상자는?', opts: ['알베르 카뮈', '장폴 사르트르', '마르셀 프루스트', '빅토르 위고'], tip: '알베르 카뮈' },
+      { q: '인상주의 화가로 《수련》 연작을 남긴 프랑스 화가는?', opts: ['클로드 모네', '폴 세잔', '앙리 마티스', '에드가 드가'], tip: '클로드 모네' },
+      { q: '베토벤 제9번 교향곡의 마지막 합창 가사에 쓰인 시는?', opts: ['실러의 《환희의 송가》', '괴테의 《파우스트》', '하이네의 시', '니체의 시'], tip: '실러 《환희의 송가》' },
+      { q: '조선 후기 풍속화로 《씨름》 《단오풍정》을 그린 화가는?', opts: ['김홍도', '신윤복', '장승업', '정선'], tip: '김홍도' },
+      { q: '《양반전》 《허생전》을 쓴 조선 후기 실학자 겸 소설가는?', opts: ['박지원', '박제가', '홍대용', '이익'], tip: '연암 박지원' },
+      { q: '고대 그리스의 의학을 집대성해 ‘의학의 아버지’로 불리는 인물은?', opts: ['히포크라테스', '갈레노스', '아리스토텔레스', '플라톤'], tip: '히포크라테스' },
+      { q: '지동설을 주장한 폴란드 천문학자는?', opts: ['코페르니쿠스', '갈릴레오 갈릴레이', '요하네스 케플러', '조르다노 브루노'], tip: '니콜라우스 코페르니쿠스' }
     ]
   };
 
