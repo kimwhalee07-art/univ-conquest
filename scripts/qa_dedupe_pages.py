@@ -28,6 +28,13 @@ for path, needle in pages:
     except Exception as e:
         ok("HTTP 200 " + path, False, str(e))
 
+for clean in ["guide", "about", "privacy", "terms"]:
+    try:
+        r = urllib.request.urlopen(BASE + "/" + clean, timeout=10)
+        ok("clean URL 200 /" + clean, r.status == 200 and len(r.read()) > 1000, "status=%s" % r.status)
+    except Exception as e:
+        ok("clean URL 200 /" + clean, False, str(e))
+
 with sync_playwright() as p:
     b = p.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
 
@@ -100,12 +107,20 @@ with sync_playwright() as p:
         ok(label + " no checkbox required in auth modal", pg.locator("#modalBody input[type='checkbox']").count() == 0)
         # 가이드/약관 페이지 링크가 상대경로로 열리도록
         if label == "desktop":
-            pg.click("#kakaoTestBtn")
-            pg.wait_for_timeout(400)
-            after = pg.inner_text("#modalBody")
-            ok("desktop school-email section shows consent notice", "학교 메일 인증" in after and "진행 시" in after and "이용약관" in after, after[:80].replace("\n", " "))
-            pg.click("#modalClose")
-            pg.wait_for_timeout(150)
+            btn_txt = pg.inner_text("#kakaoTestBtn") if pg.locator("#kakaoTestBtn").count() else ""
+            if "테스트" in btn_txt or pg.evaluate("document.querySelector('#kakaoTestBtn') && location.protocol === 'http:'"):
+                # Mock(로컬) 모드에서만 원클릭 로그인 후 '학교 메일 인증' 섹션 고지까지 확인
+                pg.click("#kakaoTestBtn")
+                pg.wait_for_timeout(400)
+                after = pg.inner_text("#modalBody")
+                ok("desktop school-email section shows consent notice", "학교 메일 인증" in after and "진행 시" in after and "이용약관" in after, after[:80].replace("\n", " "))
+                pg.click("#modalClose")
+                pg.wait_for_timeout(150)
+            else:
+                html_src = urllib.request.urlopen(BASE + "/js/app.js", timeout=10).read().decode("utf-8", "replace")
+                ok("desktop school-email section consent notice (live source)", "학교 메일 인증" in html_src and html_src.count("AUTH_CONSENT_HTML") >= 3, "occurrences=%d" % html_src.count("AUTH_CONSENT_HTML"))
+                pg.click("#modalClose")
+                pg.wait_for_timeout(150)
 
         # 콘솔 에러 0 (모달 동작 포함)
         ok(label + " console errors 0 (index + modal)", len(errs) == 0, errs[:3])
