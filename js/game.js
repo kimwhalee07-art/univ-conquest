@@ -708,7 +708,7 @@ window.UnivGame = (function () {
   function enterGifticon() {
     var u = state.user;
     if (!u.verified) return { ok: false, error: '학교 메일 인증이 필요해요.' };
-    if (u.gifticonTickets <= 0) return { ok: false, error: '오늘 응모권을 이미 사용했어요.' };
+    if (u.gifticonTickets <= 0) return { ok: false, error: '이미 응모 완료했습니다.' };
     u.gifticonTickets -= 1;
     u.gifticonEntered = true;
     u.ticketClaimed = true;

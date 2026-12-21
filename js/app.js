@@ -1721,7 +1721,7 @@
             AUTH_CONSENT_HTML + '</div>';
         } else {
           html += '<div class="auth-section"><h4>🎁 기프티콘 응모권</h4>' +
-            '<div class="gift-box"><span>' + (u.gifticonTickets > 0 ? '🎟️ 응모권 <b>1장</b> 보유' : '✅ 오늘 응모 완료!') + '</span>' +
+            '<div class="gift-box"><span>' + (u.gifticonTickets > 0 ? '🎟️ 응모권 <b>1장</b> 보유' : '✅ 응모 완료') + '</span>' +
             (u.gifticonTickets > 0 ? '<button class="pbtn purple small" id="gifticonBtn" type="button">응모하기</button>' : '') + '</div>' +
             '<div class="domain-hint">인증 메일: ' + esc(u.verifiedEmail) + ' (' + esc(u.verifiedDomain) + ')</div></div>';
         }
