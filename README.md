@@ -5,13 +5,14 @@
 
 - **라이브**: https://univ-conquest.vercel.app
 - **저장소**: https://github.com/kimwhalee07-art/univ-conquest
-- **스택**: 순수 HTML/CSS/JS + 인라인 SVG 지도(외부 지도 API·프레임워크 0) + Vercel 정적 배포(+ `/api` 서버리스 스텁)
+- **스택**: 순수 HTML/CSS/JS + 인라인 SVG 지도(외부 지도 API·프레임워크 0) + Vercel 정적 배포(+ `/api` Vercel 서버리스 Functions — 카카오 OAuth·학교메일 OTP)
 - **폰트**: Galmuri11(한글 픽셀 폰트, jsDelivr) · Press Start 2P(Google Fonts)
 
-> **MVP 테스트 모드 안내**: 실제 카카오 앱키·메일 서버 키가 아직 없으므로
-> - 카카오 로그인은 **원클릭 테스트 로그인**(`js/auth.js`의 `MockProvider`),
-> - 학교 메일 인증은 **화면에 표시되는 테스트용 6자리 코드**로 전체 플로우를 체험할 수 있습니다.
-> 실서비스 전환은 `docs/EXTERNAL_KEYS.md` 참고.
+> **인증 모드 안내**: `https://` 배포에서는 **live 모드**로 동작합니다.
+> - 카카오 로그인: 카카오 디벨로퍼스 앱 「캠팟」(앱 ID 1579090) REST API 키 OAuth → `GET /api/auth/kakao` → `GET /api/auth/kakao-callback` → HMAC 서명 `uc_session` 쿠키(HttpOnly)
+> - 학교 메일 인증: `POST /api/auth/school-otp/send` → Resend(`mail.bossmargin.kr`)로 6자리 코드 **실제 발송**(10분 유효·5회 제한) → `POST /api/auth/school-otp/verify` → 세션에 학교 메일 인증 저장
+> - localhost/파일로 열면 `mock` 모드(원클릭 테스트 로그인·화면 표시 코드), `?authMode=mock|live`로 강제 가능
+> - 환경변수·키 발급처는 `docs/EXTERNAL_KEYS.md`
 
 ---
 
@@ -66,7 +67,7 @@
 | 카카오 + 학교메일 인증 | 5판 (테스트 중 무제한) | 400P | 🎁 응모권 1장 | `*.ac.kr` + `skku.edu`/`dongguk.edu`/`korea.edu` 예외, 도메인→학교 자동 매칭 |
 
 - [x] `js/auth.js`: OAuth/OTP 핸들러 인터페이스(`loginWithKakao`, `sendSchoolCode`, `verifySchoolCode`, `matchSchool`) + Mock/Live 프로바이더 스위치
-- [x] `api/auth/*`: Vercel 서버리스 스텁(키 미설정 시 503 JSON 안내)
+- [x] `api/auth/*`: Vercel 서버리스 Functions 실구현 — 카카오 OAuth(`kakao.js`·`kakao-callback.js`·`me.js`·`logout.js`), 학교메일 OTP(`school-otp/send.js`·`verify.js`, Resend 실제 발송·10분 만료·5회 제한·30초 쿨다운), 공통 헬퍼 `lib/auth.js`(HMAC 서명 세션/OTP 쿠키·학교 도메인 매칭)
 - [x] 데모 초기화(로그인 모달 하단) — 시드 상태로 되돌리기
 
 ## 2. 폴더 구조

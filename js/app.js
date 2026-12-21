@@ -7,6 +7,7 @@
   var G = window.UnivGame;
   var MAP = window.MAP_DATA;
   var AUTH = window.UnivAuth;
+  var LIVE_AUTH = !!(AUTH && AUTH.provider && AUTH.provider.mode === 'live');
   G.load();
   var state = G.getState();
 
@@ -1644,8 +1645,10 @@
     if (!u.kakao) {
       html += '<div class="auth-hero"><div class="ah-ico">🎓</div><h3>카카오로 3초 로그인</h3>' +
         '<p>점수를 모아, 내 학교 이름으로 지도에 공격·방어하세요!</p></div>' +
-        '<button type="button" class="kakao-btn" id="kakaoTestBtn">💬 카카오로 시작하기 <span style="font-size:11px;font-weight:400">(테스트 원클릭)</span></button>' +
-        '<div class="auth-note">MVP 테스트 모드예요. 실제 오픈 시에는 카카오 OAuth(카카오 REST API 키)로 연결됩니다.</div>' +
+        '<button type="button" class="kakao-btn" id="kakaoTestBtn">💬 카카오로 시작하기' + (LIVE_AUTH ? '' : ' <span style="font-size:11px;font-weight:400">(테스트 원클릭)</span>') + '</button>' +
+        '<div class="auth-note">' + (LIVE_AUTH
+          ? '카카오계정으로 안전하게 로그인합니다. 비밀번호는 대학점령에 저장되지 않아요.'
+          : 'MVP 테스트 모드예요. 실제 오픈 시에는 카카오 OAuth(카카오 REST API 키)로 연결됩니다.') + '</div>' +
         tierHtml();
     } else {
       var sc = u.mySchool ? G.SCHOOLS[u.mySchool] : null;
@@ -1654,6 +1657,7 @@
         '<div><div class="pc-name">' + esc(u.nickname || '체험 학우') + '</div>' +
         '<div class="pc-sub">카카오 로그인 · ' + (u.verified ? '학교 메일 인증 완료' : '미인증') + '</div></div>' +
         '<span class="' + (u.verified ? 'chip-ok' : 'chip-warn') + '">' + (u.verified ? '🎓 인증됨' : '미인증') + '</span></div>' +
+        '<div style="margin-top:8px;text-align:right"><button type="button" class="link-btn" id="logoutBtn">로그아웃</button></div>' +
         tierHtml();
 
       html += '<div class="auth-section"><h4>🏫 내 학교</h4>' +
@@ -1673,7 +1677,9 @@
           '<button class="pbtn gold" id="sendCodeBtn" type="button">인증코드 받기</button></div>' +
           '<div class="domain-hint" id="domainHint">*.ac.kr · skku.edu · dongguk.edu 등 학교 메일만 인증 가능</div>' +
           '<div id="otpArea"></div>' +
-          '<div class="auth-note" style="text-align:left">테스트 모드에서는 실제 메일 대신 아래 화면에 6자리 코드가 표시돼요.</div></div>';
+          '<div class="auth-note" style="text-align:left">' + (LIVE_AUTH
+            ? '입력한 학교 메일 주소로 6자리 인증코드가 실제 발송됩니다. (10분 이내 입력)'
+            : '테스트 모드에서는 실제 메일 대신 아래 화면에 6자리 코드가 표시돼요.') + '</div></div>';
       } else {
         html += '<div class="auth-section"><h4>🎁 기프티콘 응모권</h4>' +
           '<div class="gift-box"><span>' + (u.gifticonTickets > 0 ? '🎟️ 응모권 <b>1장</b> 보유' : '✅ 오늘 응모 완료!') + '</span>' +
@@ -1700,6 +1706,7 @@
         kakaoBtn.textContent = '💬 카카오 연결 중...';
         try {
           var res = await AUTH.provider.loginWithKakao();
+          if (res && res.redirecting) return;
           if (res && res.ok) {
             var r = G.loginKakao(res.user);
             renderAll();
@@ -1712,8 +1719,21 @@
         } catch (e) {
           toast('로그인 중 문제가 생겼어요. 다시 시도해 주세요.', 'err');
           kakaoBtn.disabled = false;
-          kakaoBtn.textContent = '💬 카카오로 시작하기 (테스트 원클릭)';
+          kakaoBtn.textContent = LIVE_AUTH ? '💬 카카오로 시작하기' : '💬 카카오로 시작하기 (테스트 원클릭)';
         }
+      });
+    }
+
+    var logoutBtn = $('logoutBtn');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', async function () {
+        logoutBtn.disabled = true;
+        try { await AUTH.provider.logout(); } catch (e) {}
+        G.clearSessionLocal();
+        renderAll();
+        ui.authNotice = '👋 로그아웃했어요.';
+        renderAuthBody();
+        toast('👋 로그아웃 완료', 'info');
       });
     }
 
@@ -1777,7 +1797,7 @@
         var otpArea = $('otpArea');
         var codeHtml = res.testCode
           ? '<div class="test-code"><span>📨 (테스트) ' + schoolNameOfMatch(res.match) + ' 메일 도착 — 인증코드</span><b>' + res.testCode + '</b></div>'
-          : '<div class="domain-hint ok">📨 메일함으로 6자리 코드를 보냈어요. 5분 안에 입력해 주세요.</div>';
+          : '<div class="domain-hint ok">📨 메일함으로 6자리 코드를 보냈어요. 10분 안에 입력해 주세요.</div>';
         otpArea.innerHTML = codeHtml +
           '<div class="verify-row"><input class="pixel-input" id="otpInput" inputmode="numeric" maxlength="6" placeholder="6자리 코드 입력" autocomplete="off">' +
           '<button class="pbtn green" id="verifyCodeBtn" type="button">확인</button></div>';
@@ -2238,6 +2258,42 @@
   }
 
   /* =========================================================
+     서버 세션 복원 (live 모드 전용) — 카카오 콜백 후 /?login=kakao 로 돌아오면 실행
+     ========================================================= */
+  function restoreServerSession() {
+    if (!LIVE_AUTH) return;
+    var params = new URLSearchParams(window.location.search);
+    var login = params.get('login');
+    var reason = params.get('reason');
+    if (login === 'kakao' || login === 'error') {
+      try {
+        params.delete('login'); params.delete('reason');
+        var qs = params.toString();
+        history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+      } catch (e) {}
+    }
+    AUTH.provider.me().then(function (res) {
+      if (!res || res.networkError) return;
+      if (res.user) {
+        var r = G.applySession(res.user);
+        renderAll();
+        if (login === 'kakao') {
+          toast('💬 카카오 로그인 완료!', 'ok');
+          var note = r.applied > 0
+            ? '🎉 로그인 완료! 체험 점수 <b>' + r.applied + 'P</b>가 보유 포인트에 일괄 반영됐어요.' + (r.overflow > 0 ? ' (보유 상한 초과 ' + r.overflow + 'P는 제외)' : '')
+            : '🎉 카카오 로그인 완료! 이제 점수가 지도에 반영됩니다. 내 학교를 선택하고 학교 메일을 인증해 보세요.';
+          openAuthModal(note);
+        }
+      } else {
+        if (state.user.kakao) { G.clearSessionLocal(); renderAll(); }
+        if (login === 'error') {
+          openAuthModal('카카오 로그인에 실패했어요' + (reason === 'state' ? ' (로그인 요청이 만료됐어요. 다시 시도해 주세요.)' : '') + '. 다시 시도해 주세요.');
+        }
+      }
+    });
+  }
+
+  /* =========================================================
      시작
      ========================================================= */
   function init() {
@@ -2247,6 +2303,7 @@
     bindEvents();
     renderAll();
     layoutMap();
+    restoreServerSession();
     if (window.UnivAds && typeof window.UnivAds.mount === 'function') {
       window.UnivAds.mount($('adSlotSidebar'), 'sidebar');
     }

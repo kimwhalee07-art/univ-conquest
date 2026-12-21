@@ -557,6 +557,40 @@ window.UnivGame = (function () {
     return { ok: true };
   }
 
+  /* 서버 세션(카카오 로그인 쿠키 + 학교메일 인증)을 로컬 상태에 반영 — live 모드 */
+  function applySession(profile) {
+    if (!profile) return { applied: 0, overflow: 0 };
+    var r = loginKakao({ nickname: profile.nickname });
+    var u = state.user;
+    u.verified = !!profile.verified;
+    u.verifiedEmail = profile.verifiedEmail || null;
+    u.verifiedDomain = profile.verifiedDomain || null;
+    u.verifiedSchool = profile.verifiedSchool || null;
+    if (u.verified) {
+      if (profile.verifiedSchool && SCHOOLS[profile.verifiedSchool]) u.mySchool = profile.verifiedSchool;
+      if (!u.gifticonEntered) u.gifticonTickets = Math.max(u.gifticonTickets, 1);
+    } else {
+      u.gifticonTickets = 0;
+      u.gifticonEntered = false;
+    }
+    persist();
+    return r;
+  }
+
+  /* 서버 세션이 없을 때(로그아웃·만료) 로컬 로그인 상태만 비우기 */
+  function clearSessionLocal() {
+    var u = state.user;
+    u.kakao = false;
+    u.nickname = null;
+    u.verified = false;
+    u.verifiedEmail = null;
+    u.verifiedDomain = null;
+    u.verifiedSchool = null;
+    u.gifticonTickets = 0;
+    u.gifticonEntered = false;
+    persist();
+  }
+
   async function sendSchoolCode(email) {
     return window.UnivAuth.provider.sendSchoolCode(email);
   }
@@ -821,6 +855,8 @@ window.UnivGame = (function () {
     loadActiveQuiz: loadActiveQuiz,
     clearActiveQuiz: clearActiveQuiz,
     loginKakao: loginKakao,
+    applySession: applySession,
+    clearSessionLocal: clearSessionLocal,
     setSchool: setSchool,
     sendSchoolCode: sendSchoolCode,
     verifySchoolCode: verifySchoolCode,

@@ -1,62 +1,59 @@
-# 실서비스 오픈 시 연결할 외부 키 정리
+# 외부 연동 키·환경변수 정리 (2026-12-21 실서비스 인증 연동 반영)
 
-MVP는 테스트 모드(`window.APP_CONFIG.authMode = 'mock'`)로 동작하며 외부 키가 전혀 필요 없습니다.
-아래 키를 Vercel 프로젝트 **Settings → Environment Variables** 에 넣고 `js/auth.js`의 `authMode`를 `'live'`로 바꾸면 됩니다.
+`https://` 배포에서는 `js/config.js`의 `window.APP_CONFIG.authMode`가 자동으로 `live`로 잡힙니다.
+(localhost·파일은 `mock`. `?authMode=mock` / `?authMode=live`로 강제 가능)
 
-## 1. 카카오 로그인 (필수)
+## 0. 현재 Vercel 프로덕션 환경변수 (프로젝트 `univ-conquest`)
 
-| 환경변수 | 어디서 발급 | 메모 |
+| 환경변수 | 값 출처 | 메모 |
 |---|---|---|
-| `KAKAO_REST_API_KEY` | [카카오 개발자 콘솔](https://developers.kakao.com) → 내 애플리케이션 → **앱 키 → REST API 키** | 서버(`/api/auth/kakao`)용. 클라이언트에 노출 금지 |
-| `KAKAO_REDIRECT_URI` | 위 콘솔 → 카카오 로그인 → Redirect URI 등록 | 예: `https://univ-conquest.vercel.app/api/auth/kakao-callback` |
-| `KAKAO_CLIENT_SECRET` (선택) | 카카오 로그인 → 보안 → Client Secret | 사용 시 활성화 |
-| `SESSION_SECRET` | 직접 생성(32바이트 랜덤) | HttpOnly 세션 쿠키 서명용 |
+| `KAKAO_REST_API_KEY` | 카카오 디벨로퍼스 앱 「캠팟」(ID 1579090) → 플랫폼 키 → REST API 키 | 서버 전용 |
+| `KAKAO_CLIENT_SECRET` | 위 앱 → REST API 키 → 카카오 로그인 클라이언트 시크릿(활성) | 토큰 교환 시 필수 |
+| `KAKAO_REDIRECT_URI` | `https://univ-conquest.vercel.app/api/auth/kakao-callback` | 카카오 콘솔 JS 키·REST 키 양쪽에 등록됨 |
+| `SESSION_SECRET` | 32바이트 랜덤 hex | `uc_session` 쿠키 HMAC 서명 |
+| `OTP_SECRET` | 32바이트 랜덤 hex | `uc_otp` OTP 해시·서명 |
+| `RESEND_API_KEY` | Resend → API Keys → `univ-conquest`(권한 Sending access) | 학교메일 OTP 발송 |
+| `MAIL_FROM` | `대학점령 <no-reply@mail.bossmargin.kr>` | Resend verified 도메인 |
 
-- 카카오 로그인 활성화 + **동의항목**: 닉네임(profile_nickname), 이메일(account_email, 선택)
-- 흐름: `GET /api/auth/kakao` → 카카오 authorize → `GET /api/auth/kakao-callback`에서 인가코드→토큰 교환→`/v2/user/me`→세션 쿠키→`/`
-- 현재 스텁: `api/auth/kakao.js`(리다이렉트), `api/auth/kakao-callback.js`(토큰 교환 TODO)
+키 값은 Pickle vault(`KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `UNIV_SESSION_SECRET`, `OTP_SECRET`, `RESEND_API_KEY`)에 보관.
 
-## 2. DB · 실시간 동기화 (필수)
+## 1. 카카오 로그인 (live)
 
-| 환경변수 | 어디서 발급 | 메모 |
-|---|---|---|
-| `SUPABASE_URL` | Supabase 프로젝트 → Project Settings → API | 예: `https://xxxx.supabase.co` |
-| `SUPABASE_ANON_KEY` | Supabase → API | 클라이언트 Realtime 구독용 |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → API | **서버 전용**. OTP 해시 저장·유저 upsert |
+- 앱: 「캠팟」(이전 이름 `yonsei`) · 앱 ID **1579090** · Owner 민우(카카오계정 minwoo183183@gmail.com)
+- 설정: 카카오 로그인 **사용 ON**, OpenID Connect ON, 동의항목 `profile_nickname`·`profile_image`(필수).
+  - `account_email`은 비즈 앱이 아니어서 권한 없음 → 이메일은 학교메일 인증에서 별도 수집.
+- 등록 도메인/URI (JavaScript 키 5694065):
+  - JS SDK 도메인: `https://univ-conquest.vercel.app` 추가(기존 캠팟·연세허브 유지)
+  - 리다이렉트 URI: `https://univ-conquest.vercel.app/api/auth/kakao-callback` 추가(기존 유지)
+- REST API 키(5694066)에도 같은 리다이렉트 URI 등록.
+- 흐름:
+  1. `GET /api/auth/kakao` → `state` 쿠키(`uc_oauth_state`) 심고 `kauth.kakao.com/oauth/authorize`로 302
+  2. 카카오 로그인·동의 → `GET /api/auth/kakao-callback?code&state`
+     - state 쿠키 검증 → `POST kauth.kakao.com/oauth/token`(client_secret 포함) → `GET kapi.kakao.com/v2/user/me`
+     - `uc_session`(HttpOnly·SameSite=Lax·Secure·30일) HMAC-SHA256 서명 쿠키 발급 → `/?login=kakao`로 302
+  3. 프론트가 `GET /api/auth/me`로 세션 복원 → `UnivGame.applySession()`으로 로컬 상태 반영
+  4. `POST /api/auth/logout` → 세션·OTP 쿠키 삭제
+- 세션 쿠키 payload: `{k: kakao id, n: nickname, p: profileImage, v: verified, e: verifiedEmail, d: verifiedDomain, s: verifiedSchool, iat, exp}`
+- 실패 시 `/?login=error&reason=state|token|user|kakao_denied` 로 302.
 
-권장 스키마(최소):
-- `zones(id text pk, owner text, shield_until timestamptz, gauges jsonb)`
-- `hqs(id text pk, owner text, original_owner text, shield_until timestamptz, gauges jsonb)`
-- `schools(id text pk, rank_points int, hq_stolen int)`
-- `users(kakao_id text pk, nickname text, school_id text, verified boolean, verified_email text, balance int, daily_saved int, daily_rounds int, gifticon_tickets int, last_reset date)`
-- `season(id int, started_at timestamptz, dominion_at timestamptz, ends_at timestamptz)`
-- `capture_logs(id bigserial, actor_school text, target_type text, target_id text, amount int, created_at timestamptz)`
-- Realtime: `zones`, `hqs`, `schools` 채널 구독 → 현재 MVP의 `UnivGame.load()` 주기 폴링과 `renderAll()`을 구독 콜백으로 교체
-- 동시성: 점령 판정(`gauge >= target`)은 Postgres 함수 하나에서 `FOR UPDATE` 트랜잭션으로 처리(막타/연합 방지)
+## 2. 학교 메일 인증 (live)
 
-## 3. 학교 메일 인증 메일 발송 (필수)
+- 도메인 검증: `js/auth.js`의 `SCHOOL_DOMAINS`(35개교) + `*.ac.kr` 와일드카드 + 예외(`skku.edu`, `dongguk.edu`, `korea.edu`) — 서버 `lib/auth.js`에 동일 규칙.
+- 발송: Resend 도메인 `mail.bossmargin.kr` (발신 `대학점령 <no-reply@mail.bossmargin.kr>`)
+  - Cloudflare(`bossmargin.kr`) DNS: TXT `resend._domainkey.mail`(DKIM), CNAME `rsend.mail`→`rsend-apne1.forge.rmta.net`, CNAME `send.mail`→`send.forge.rmta.net` (모두 DNS only)
+  - Resend 상태 verified (2026-12-21)
+- `POST /api/auth/school-otp/send` `{email}`
+  - 카카오 로그인 세션 필수 → 6자리 코드(`crypto.randomInt`) → 10분 유효
+  - `uc_otp` 쿠키 = HMAC 서명 토큰 `{e, s, d, w, n(nonce), h(HMAC(OTP_SECRET, email|code|nonce)), t(시도), exp}`
+  - 쿨다운 30초(쿠키 `uc_otp_cd` + 인메모리 레이트리밋: 메일당 시간당 5회, IP당 시간당 30회)
+- `POST /api/auth/school-otp/verify` `{email, code}`
+  - 만료·이메일 일치·시도 5회 제한 확인 → 해시 timingSafeEqual 비교
+  - 성공 시 `uc_session`에 `v=true, e, d, s` 저장 후 `uc_otp` 삭제 → `{ok:true, match:{valid, schoolId, domain, wildcard}}`
 
-| 환경변수 | 어디서 발급 | 메모 |
-|---|---|---|
-| `RESEND_API_KEY` | [Resend](https://resend.com) → API Keys | 6자리 OTP 메일 발송 |
-| `MAIL_FROM` | Resend → Domains 에서 인증한 발신 주소 | 예: `대학점령 <no-reply@univconquest.kr>` |
-| `OTP_HASH_SECRET` | 직접 생성 | OTP 해시·서명용 |
+## 3. 아직 미연동 (다음 단계)
 
-- 도메인 인증(SPF/DKIM) 필요. 발송 도메인을 `ac.kr`처럼 오인하지 않도록 **발신은 별도 도메인**으로 하고, **수신 확인만 학교 도메인**으로 합니다.
-- 현재 스텁: `api/auth/school-otp/send.js`, `api/auth/school-otp/verify.js` (코드 해시 저장·5분 만료·시도 5회 제한 로직 추가)
-- 도메인 매칭은 `js/auth.js`의 `SCHOOL_DOMAINS`(35개교) + `*.ac.kr` 와일드카드 + 예외(`skku.edu`, `dongguk.edu`, `korea.edu`) 그대로 사용
-
-## 4. 선택 (운영·품질)
-
-| 항목 | 용도 |
+| 항목 | 메모 |
 |---|---|
-| `UPSTASH_REDIS_REST_URL` / `TOKEN` | OTP 요청 rate-limit, 분산 락 |
-| Vercel Analytics / Speed Insights | 트래픽·성능 |
-| 도메인(예: `univconquest.kr`) | Vercel Domains 연결 + 카카오 Redirect URI/Resend 발신 도메인 등록 |
-
-## 5. 전환 체크리스트
-1. Vercel env 등록 → Redeploy
-2. `index.html`에서 `js/auth.js` 앞에 `<script>window.APP_CONFIG={authMode:'live'}</script>` 추가
-3. `js/game.js`의 localStorage 저장을 Supabase API 호출로 교체(현재 `load/persist`가 격리 지점)
-4. `/api/auth/kakao-callback`, `/api/auth/school-otp/*`, 점령 트랜잭션 함수 구현
-5. 카카오·학교 메일 테스트 계정으로 전체 플로우 회귀 테스트(`scripts/test_ui.py` 응용)
+| Supabase (Postgres) | 게임 상태·포인트는 여전히 브라우저 `localStorage`. 다중 사용자 실시간 동기화·1메일=1계정·서버 점령 트랜잭션은 Supabase 연결 후. |
+| 응모권 자동 응모·개인정보 수집 동의 | 보류(사용자 지시로 맨 마지막) |
+| 애드센스 | `js/config.js` `UNIV_CONFIG.ads` 에 `adsenseClient`·`slot.unitId` 넣고 `enabled:true`. `ads.txt`는 publisher ID 발급 후 루트에 정적 파일로 추가(현재 404). |

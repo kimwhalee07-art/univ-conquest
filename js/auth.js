@@ -11,7 +11,11 @@
 window.UnivAuth = (function () {
   'use strict';
 
-  var CONFIG = window.APP_CONFIG || { authMode: 'mock' };
+  var CONFIG = Object.assign({ authMode: 'mock' }, window.APP_CONFIG || {});
+  try {
+    if (/[?&]authMode=mock/i.test(window.location.search)) CONFIG.authMode = 'mock';
+    else if (/[?&]authMode=live/i.test(window.location.search)) CONFIG.authMode = 'live';
+  } catch (e) {}
 
   var SCHOOL_DOMAINS = {
     snu: ['snu.ac.kr'],
@@ -116,16 +120,31 @@ window.UnivAuth = (function () {
       pendingOtp = null;
       return { ok: true, match: match };
     },
+    async me() { return { ok: true, user: null }; },
     async logout() { return { ok: true }; }
   };
 
-  /* ---------- 실서비스(live) 프로바이더 골격 ----------
-     서버(Vercel Functions)와 연결할 때 아래 주소를 구현한다.
-     - GET  /api/auth/kakao            -> 카카오 authorize URL로 302 리다이렉트
-     - GET  /api/auth/kakao/callback   -> 토큰 교환 후 세션 쿠키 발급
-     - POST /api/auth/school-otp/send  -> { email } 메일 발송(Resend)
-     - POST /api/auth/school-otp/verify-> { email, code } 검증
+  /* ---------- 실서비스(live) 프로바이더 ----------
+     Vercel Functions(api/auth/*)와 연결된다.
+     - GET  /api/auth/kakao             -> 카카오 authorize URL로 302 리다이렉트
+     - GET  /api/auth/kakao-callback    -> 토큰 교환·카카오 프로필 조회 후 세션 쿠키(uc_session) 발급 → /?login=kakao
+     - GET  /api/auth/me                -> 현재 세션 사용자 조회
+     - POST /api/auth/logout            -> 세션 쿠키 삭제
+     - POST /api/auth/school-otp/send   -> { email } 6자리 코드를 학교 메일로 실제 발송(Resend)
+     - POST /api/auth/school-otp/verify -> { email, code } 검증(10분 만료·5회 제한)
   */
+  function postJson(url, body) {
+    return fetch(url, {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    }).then(function (res) {
+      return res.json().catch(function () { return { ok: false, error: '서버 응답을 읽지 못했어요.' }; });
+    }).catch(function () {
+      return { ok: false, error: '네트워크 오류가 났어요. 잠시 후 다시 시도해 주세요.' };
+    });
+  }
+
   var LiveProvider = {
     mode: 'live',
     name: 'live',
@@ -133,21 +152,32 @@ window.UnivAuth = (function () {
       window.location.href = '/api/auth/kakao';
       return { ok: true, redirecting: true };
     },
+    async me() {
+      try {
+        var res = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+        var j = await res.json();
+        return j && j.ok ? j : { ok: false, user: null };
+      } catch (e) {
+        return { ok: false, user: null, networkError: true };
+      }
+    },
+    async logout() {
+      try {
+        var res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+        return await res.json();
+      } catch (e) {
+        return { ok: true };
+      }
+    },
     async sendSchoolCode(email) {
       var match = matchSchool(email);
       if (!match.valid) return { ok: false, error: match.reason };
-      var res = await fetch('/api/auth/school-otp/send', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: normalizeEmail(email) })
-      });
-      return res.json();
+      return postJson('/api/auth/school-otp/send', { email: normalizeEmail(email) });
     },
     async verifySchoolCode(email, code) {
-      var res = await fetch('/api/auth/school-otp/verify', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: normalizeEmail(email), code: String(code || '').replace(/\D/g, '') })
+      return postJson('/api/auth/school-otp/verify', {
+        email: normalizeEmail(email), code: String(code || '').replace(/\D/g, '')
       });
-      return res.json();
     }
   };
 

@@ -4,6 +4,18 @@
      애드센스 / 카카오 애드핏 / 커스텀 배너가 각 슬롯에 자동 마운트됩니다.
    - 비활성 상태에서는 크림 페이퍼 톤의 얇은 플레이스홀더만 표시합니다.
    ========================================================= */
+
+/* 인증 모드: https 배포(프로덕션·프리뷰)에서는 실서비스(live: 카카오 OAuth + 학교메일 실제 발송),
+   localhost/파일에서는 mock(원클릭 테스트 로그인). ?authMode=mock|live 로 강제 가능. */
+window.APP_CONFIG = window.APP_CONFIG || (function () {
+  var mode = 'mock';
+  try {
+    var h = window.location.hostname || '';
+    if (window.location.protocol === 'https:' && h && h !== 'localhost' && h !== '127.0.0.1') mode = 'live';
+  } catch (e) { /* file:// etc. */ }
+  return { authMode: mode };
+})();
+
 window.UNIV_CONFIG = {
   ads: {
     enabled: false,

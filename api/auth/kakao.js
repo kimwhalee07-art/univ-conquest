@@ -1,26 +1,35 @@
 /**
- * 카카오 OAuth 시작점 — 실서비스 연동용 스텁
+ * 카카오 OAuth 시작점 (실서비스)
+ * GET /api/auth/kakao
+ *   → https://kauth.kakao.com/oauth/authorize 로 302 리다이렉트
  * 환경변수: KAKAO_REST_API_KEY, KAKAO_REDIRECT_URI(선택)
- * 카카오 개발자 콘솔 > 내 애플리케이션 > 카카오 로그인 > Redirect URI 에
- * https://<도메인>/api/auth/kakao-callback 등록 필요.
+ * 카카오 개발자 콘솔(앱 캠팟 1579090) → 플랫폼 키 → REST API 키
+ *   리다이렉트 URI 에 https://univ-conquest.vercel.app/api/auth/kakao-callback 등록됨.
  */
+'use strict';
+const crypto = require('crypto');
+const A = require('../../lib/auth.js');
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const key = process.env.KAKAO_REST_API_KEY;
   if (!key) {
-    res.status(503).json({
+    return A.json(res, 503, {
       ok: false,
       error: 'KAKAO_REST_API_KEY_NOT_CONFIGURED',
-      guide: '카카오 개발자 콘솔에서 REST API 키를 발급해 Vercel 환경변수 KAKAO_REST_API_KEY 에 넣어 주세요. MVP 테스트 모드에서는 이 엔드포인트를 사용하지 않습니다.'
+      guide: 'Vercel 환경변수 KAKAO_REST_API_KEY 를 설정해 주세요.'
     });
-    return;
   }
-  const host = req.headers.host || 'localhost:3000';
-  const redirect = process.env.KAKAO_REDIRECT_URI || `https://${host}/api/auth/kakao-callback`;
-  const url = 'https://kauth.kakao.com/oauth/authorize'
-    + '?client_id=' + encodeURIComponent(key)
-    + '&redirect_uri=' + encodeURIComponent(redirect)
-    + '&response_type=code'
-    + '&scope=' + encodeURIComponent('profile_nickname,account_email');
-  res.redirect(302, url);
+  const state = crypto.randomBytes(16).toString('hex');
+  A.appendCookie(res, A.cookie(A.STATE_COOKIE, state, { maxAge: 600, secure: A.isSecureReq(req) }));
+
+  const params = new URLSearchParams({
+    client_id: key,
+    redirect_uri: A.redirectUri(req),
+    response_type: 'code',
+    state: state
+  });
+  res.statusCode = 302;
+  res.setHeader('Location', 'https://kauth.kakao.com/oauth/authorize?' + params.toString());
+  res.end();
 };
