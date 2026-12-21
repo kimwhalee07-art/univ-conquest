@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>게임 가이드 — 대학점령</title>
+<meta name="description" content="대학점령 게임 가이드: 한 판 진행 방식, 점수·보유 상한 계산법, 지도 공격·방어 규칙, 서울 25개 자치구 거점 특징, 문제 은행 중복 방지, 카카오·학교메일 인증과 응모권·시즌 FAQ까지 한 번에 확인하세요." />
+<meta name="theme-color" content="#17324D" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css" rel="stylesheet" />
+<link rel="stylesheet" href="./css/pages.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F4EFE0'/%3E%3Crect x='2' y='4' width='12' height='8' fill='%239A5D00'/%3E%3Crect x='4' y='6' width='2' height='2' fill='%23FFFDF7'/%3E%3Crect x='10' y='6' width='2' height='2' fill='%23FFFDF7'/%3E%3Crect x='5' y='10' width='6' height='2' fill='%23F2C14E'/%3E%3C/svg%3E" />
+</head>
+<body>
+<header class="page-top">
+  <div class="page-top-in">
+    <a class="page-brand" href="./index.html">👾 대학점령</a>
+    <nav class="page-nav" aria-label="안내 페이지">
+      <a href="./index.html">게임 홈</a>
+      <a href="./guide.html" aria-current="page">게임 가이드</a>
+      <a href="./about.html">서비스 소개</a>
+      <a href="./privacy.html">개인정보처리방침</a>
+      <a href="./terms.html">이용약관</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main">
+<article class="doc" id="guide-doc">
+  <span class="doc-eyebrow">GAME GUIDE</span>
+  <h1>대학점령 게임 가이드</h1>
+  <p class="doc-lead">서울 25개 자치구·45개 생활권 구역에서 35개 대학이 맞붙는 비동기 픽셀 땅따먹기 퀴즈 게임입니다. 문제로 포인트를 모아 우리 학교 색으로 지도를 칠하는 방법을 처음부터 끝까지 정리했습니다.</p>
+
+  <div class="toc" aria-label="목차">
+    <b>목차</b>
+    <a href="#sec-basics">1. 한 판 진행 방식</a>
+    <a href="#sec-points">2. 점수·보유 상한 계산법</a>
+    <a href="#sec-map">3. 지도 공격·방어 규칙</a>
+    <a href="#sec-seoul">4. 서울 25개 구 거점 특징</a>
+    <a href="#sec-bank">5. 문제 은행과 중복 방지</a>
+    <a href="#sec-faq">6. 자주 묻는 질문(FAQ)</a>
+  </div>
+
+  <h2 id="sec-basics">1. 한 판 진행 방식 — 10초 · 3문제</h2>
+  <p>대학점령의 기본 행동은 <strong>[⚔️ 문제 풀기]</strong>입니다. 한 판을 시작하면 아래 순서로 진행됩니다.</p>
+  <ol>
+    <li><strong>난이도 선택</strong> — 🌱 하(문제당 10P), ⚡ 중(문제당 20P), 🔥 상(문제당 30P) 중 하나를 고릅니다. 난이도가 높을수록 한 문제의 배점이 커지지만 계산·추론의 난도도 올라갑니다.</li>
+    <li><strong>3·2·1 카운트다운</strong> — 3초 뒤 첫 문제가 화면에 나타납니다.</li>
+    <li><strong>문제당 10초 타이머</strong> — 한 판에 총 3문제가 출제되고, 문제가 화면에 뜨는 순간부터 10초가 흐릅니다. 4지선다 보기 중 하나를 누르면 즉시 정답 여부가 표시됩니다.</li>
+    <li><strong>정답 즉시 적립</strong> — 맞히면 해당 난이도 배점만큼 보유 포인트가 바로 늘어납니다(보유 상한까지). 틀리거나 시간이 초과되면 0P입니다.</li>
+    <li><strong>[다음 문제] 수동 진행</strong> — 피드백을 읽은 뒤 [다음 문제 →] 버튼을 눌러야 다음 문제로 넘어갑니다. 서두르지 않고 해설을 확인할 수 있습니다.</li>
+  </ol>
+  <p>한 판의 문제는 <strong>🧮 수리·암산, 🧠 수열·논리, ✏️ 어문·맞춤법, 🌍 시사·상식</strong> 4개 장르 중 3개가 무작위로 섞여 나오며, 각 문제는 정답 1개와 오답 3개로 이루어진 4지선다입니다. 한 판이 끝나면 결과 화면에서 맞힌 개수와 획득 포인트를 확인하고 [한 판 더 풀기] 또는 [지도에서 공격하기]로 이어갈 수 있습니다.</p>
+  <div class="note">💾 <strong>이어서 풀기</strong> — 문제를 풀다가 새로고침하거나 앱을 나갔다 와도 진행 상황(남은 문제·이미 적립한 점수)이 브라우저에 저장됩니다. 다음에 문제 풀기 화면을 열면 [▶ 이어서 풀기] 버튼으로 이어서 진행할 수 있고, 비로그인 상태의 누적 점수도 브라우저에 자동 저장되어 로그인할 때 계정으로 합산됩니다.</div>
+
+  <h2 id="sec-points">2. 점수·보유 상한 계산법</h2>
+  <table>
+    <thead>
+      <tr><th>난이도</th><th>문제당 배점</th><th>3문제 만점</th><th>특징</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><b>🌱 하</b></td><td>10P</td><td>30P</td><td>사칙연산·기본 퍼센트·등차수열·기초 상식 등 입문 난도</td></tr>
+      <tr><td><b>⚡ 중</b></td><td>20P</td><td>60P</td><td>복합 연산·할인 역산·계차수열·시침 각도 등 집중력 필요</td></tr>
+      <tr><td><b>🔥 상</b></td><td>30P</td><td>90P</td><td>두 자리 나눗셈·제곱차·교대 연산 수열·고난도 상식</td></tr>
+    </tbody>
+  </table>
+  <p><strong>보유(지갑) 상한</strong>은 한 번에 들고 있을 수 있는 포인트의 최대치입니다. 이전의 '저축 상한'과 달리, 포인트를 써서 보유량이 줄면 그만큼 다시 채울 수 있습니다.</p>
+  <ul>
+    <li><strong>비로그인 · 카카오 로그인(미인증):</strong> 최대 <strong>300P</strong> 보유</li>
+    <li><strong>학교 메일 인증 완료:</strong> 최대 <strong>400P</strong> 보유 + 🎁 기프티콘 응모권 1장</li>
+  </ul>
+  <p><strong>계산 예시 1)</strong> 보유 290P에서 ⚡ 중 난이도 문제 2개를 맞히면 +40P지만, 상한 300P에 막혀 <strong>10P만 반영</strong>되고 30P는 제외됩니다.<br />
+  <strong>계산 예시 2)</strong> 보유 300P인 상태에서 지도 공격에 100P를 쓰면 보유량이 200P로 줄어듭니다. 이제 다시 문제를 풀어 최대 300P(인증 시 400P)까지 적립할 수 있습니다.</p>
+  <p>한 판에서 얻은 포인트는 보유 한도 안에서 문제당 즉시 반영되며, 결과 화면에 반영분·초과 제외분이 함께 표시됩니다. 포인트는 서비스 안에서 공격·방어에만 쓰이며 현금으로 환전되지 않습니다.</p>
+
+  <h2 id="sec-map">3. 지도 공격·방어 규칙</h2>
+  <p>서울 지도는 <strong>25개 자치구</strong> 위에 <strong>45개 생활권 구역</strong>으로 그려져 있습니다. 대학이 여러 곳 모인 자치구는 생활권으로 나뉘고, 각 대학은 자기 생활권 안에 <strong>본진 1칸</strong>을 가집니다. 구를 누르면 그 구의 상세 지도가 펼쳐지고, 각 칸을 눌러 포인트를 투입할 수 있습니다.</p>
+
+  <h3>칸 종류별 점령 목표</h3>
+  <table>
+    <thead>
+      <tr><th>대상</th><th>필요 포인트</th><th>설명</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><b>빈 땅</b></td><td>100P</td><td>아직 어느 학교도 점령하지 않은 중립 칸</td></tr>
+      <tr><td><b>소유된 땅</b></td><td>200P~</td><td>다른 학교가 점령한 일반 칸. 점령·탈취될 때마다 목표치가 ×1.5로 증가</td></tr>
+      <tr><td><b>남의 본진</b></td><td>2,000P</td><td>다른 학교의 본진(HP 2,000). 점령하면 랭킹 +10점과 전체 전광판 속보</td></tr>
+      <tr><td><b>빼앗긴 본진 재탈환</b></td><td>300P</td><td>본진을 빼앗긴 원래 학교만 사용 가능. 성공 시 HP 2,000이 즉시 회복</td></tr>
+    </tbody>
+  </table>
+
+  <h3>학교별 독립 게이지 레이스</h3>
+  <p>점령은 학교별 독립 게이지 경쟁입니다. 여러 학교가 같은 칸에 포인트를 넣으면 학교마다 따로 게이지가 쌓이고, <strong>가장 먼저 목표치를 채운 학교</strong>가 그 칸을 가져갑니다. 점령이 일어나면 같은 칸에 있던 다른 학교들의 게이지는 초기화되고, 점령한 칸에는 <strong>2시간 보호막</strong>이 생겨 곧바로 빼앗기지 않습니다.</p>
+  <p><strong>방어(저지)</strong>는 우리 학교가 방어 포인트를 넣어, 해당 칸에서 앞서가고 있는 공격 학교의 게이지를 그만큼 깎는 방식입니다. 우리 학교 땅을 지킬 때는 공격보다 방어가 효율적일 수 있습니다.</p>
+  <p>구의 목표 점령치는 칸이 점령·탈취될 때마다 ×1.5씩 올라갑니다: <strong>100 → 200 → 300 → 450 → 670 → 1,000 → 1,500</strong>. 같은 땅을 여러 번 주고받을수록 점령 비용이 커지므로, 포인트를 어디에 집중할지 전략적으로 골라야 합니다.</p>
+  <p><strong>랭킹 점수</strong>는 빈 땅 점령 +1점, 소유된 땅 탈취 +3점, 남의 본진 점령 +10점, 본진 재탈환 +5점입니다. <strong>시즌</strong>은 전 구역이 모두 채워진 시점부터 72시간(3일) 카운트다운이 시작되고, 카운트다운이 끝나면 시즌이 마감되고 1위 학교 발표와 추첨이 진행된 뒤 다음 시즌이 시작됩니다.</p>
+
+  <h2 id="sec-seoul">4. 서울 25개 구 거점 특징</h2>
+  <p>대학이 밀집한 곳은 생활권이 여러 개로 나뉘어 교전이 잦고, 대학이 없는 자치구는 통째로 하나의 넓은 중립 구역이 됩니다. 35개 대학 본진의 대략적인 위치는 아래 표와 같습니다.</p>
+  <table>
+    <thead>
+      <tr><th>자치구</th><th>구역(생활권)</th><th>본진 대학</th><th>특징</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><b>종로구</b></td><td>혜화·성균관권 / 홍지·상명권</td><td>성균관대 · 상명대</td><td>도심 한복판 2개 교전 구역</td></tr>
+      <tr><td><b>중구</b></td><td>필동·동국권</td><td>동국대</td><td>서울 중심 단일 구역</td></tr>
+      <tr><td><b>용산구</b></td><td>청파·숙명권</td><td>숙명여대</td><td>한강 이북 관문</td></tr>
+      <tr><td><b>성동구</b></td><td>행당·한양권</td><td>한양대</td><td>한강변 단일 구역</td></tr>
+      <tr><td><b>광진구</b></td><td>화양·건국권 / 군자·세종권 / 광장·장신권</td><td>건국대 · 세종대 · 장로회신학대</td><td>동부 3개 교전 구역</td></tr>
+      <tr><td><b>동대문구</b></td><td>회기·경희권 / 이문·외대권 / 전농·시립권</td><td>경희대 · 한국외대 · 서울시립대</td><td>경희·외대·시립 3파전</td></tr>
+      <tr><td><b>중랑구</b></td><td>중랑구</td><td>—</td><td>대학 없는 중립 외곽 구역</td></tr>
+      <tr><td><b>성북구</b></td><td>안암·고려권 / 정릉숲·국민권 / 돈암·성신권 / 하월곡·동덕권 / 정릉·서경권 / 삼선·한성권</td><td>고려대 · 국민대 · 성신여대 · 동덕여대 · 서경대 · 한성대</td><td>전국 최다 6개 교전 구역</td></tr>
+      <tr><td><b>강북구</b></td><td>강북구</td><td>—</td><td>중립 외곽 구역</td></tr>
+      <tr><td><b>도봉구</b></td><td>쌍문·덕성권</td><td>덕성여대</td><td>북부 단일 거점</td></tr>
+      <tr><td><b>노원구</b></td><td>월계·광운권 / 공릉·과기권 / 공릉·서울여권 / 화랑·삼육권</td><td>광운대 · 서울과기대 · 서울여대 · 삼육대</td><td>노원 4개 교전 구역</td></tr>
+      <tr><td><b>은평구</b></td><td>은평구</td><td>—</td><td>서북부 중립 구역</td></tr>
+      <tr><td><b>서대문구</b></td><td>신촌·연세권 / 대현·이화권 / 남가좌·명지권 / 홍은·추계권</td><td>연세대 · 이화여대 · 명지대 · 추계예술대</td><td>신촌·이대 4개 교전 구역</td></tr>
+      <tr><td><b>마포구</b></td><td>신수·서강권 / 서교·홍익권</td><td>서강대 · 홍익대</td><td>서강·홍대 2개 교전 구역</td></tr>
+      <tr><td><b>양천구</b></td><td>양천구</td><td>—</td><td>서남부 중립 구역</td></tr>
+      <tr><td><b>강서구</b></td><td>강서구</td><td>—</td><td>서쪽 끝 중립 구역</td></tr>
+      <tr><td><b>구로구</b></td><td>구로구</td><td>—</td><td>서남부 중립 구역</td></tr>
+      <tr><td><b>금천구</b></td><td>금천구</td><td>—</td><td>남서부 중립 구역</td></tr>
+      <tr><td><b>영등포구</b></td><td>영등포구</td><td>—</td><td>여의도·영등포 중립 구역</td></tr>
+      <tr><td><b>동작구</b></td><td>흑석·중앙권 / 상도·숭실권 / 사당·총신권</td><td>중앙대 · 숭실대 · 총신대</td><td>동작 3개 교전 구역</td></tr>
+      <tr><td><b>관악구</b></td><td>관악·서울대권</td><td>서울대</td><td>관악산 아래 단일 거점</td></tr>
+      <tr><td><b>서초구</b></td><td>반포·가톨릭권 / 서초·교대권</td><td>가톨릭대 · 서울교대</td><td>강남권 서쪽 2개 교전 구역</td></tr>
+      <tr><td><b>강남구</b></td><td>강남구</td><td>—</td><td>대학 없는 최대 중립 구역</td></tr>
+      <tr><td><b>송파구</b></td><td>잠실·체대권</td><td>한국체육대</td><td>잠실 동부 단일 거점</td></tr>
+      <tr><td><b>강동구</b></td><td>강동구</td><td>—</td><td>동쪽 끝 중립 구역</td></tr>
+    </tbody>
+  </table>
+  <div class="note">🗺️ 대학이 없는 중립 구역은 목표치가 낮은 빈 땅(100P)으로 시작해 비교적 적은 포인트로도 넓은 면적을 차지할 수 있습니다. 반면 대학 밀집 구역은 본진(2,000P)과 생활권 칸들이 맞붙어 대규모 전선이 형성됩니다.</div>
+
+  <h2 id="sec-bank">5. 문제 은행과 중복 방지</h2>
+  <p>대학점령의 문제는 <strong>3개 난이도 × 4개 장르</strong>로 구성되며, 난이도마다 수천 가지의 서로 다른 문제가 출제됩니다. 문제는 두 종류입니다.</p>
+  <ul>
+    <li><strong>정적 문제(어문·맞춤법, 시사·상식, 논리·추론):</strong> 표준어·맞춤법·사자성어·경제·역사·과학·지리·IT 등 정답이 검증된 문항 풀</li>
+    <li><strong>동적 생성 문제(수리·암산, 수열·추론):</strong> 숫자 범위와 패턴 조합을 매번 새로 뽑아 계산식·수열을 즉석에서 만드는 문항</li>
+  </ul>
+  <p><strong>중복 출제 방지 구조</strong> — 같은 문제가 다시 나오지 않도록 출제 이력을 이용자 브라우저(localStorage)에 저장합니다.</p>
+  <ol>
+    <li><strong>정적 문제는 셔플 덱으로 출제:</strong> 장르·난이도별로 문항을 무작위 순서의 덱으로 만들어, 덱을 한 바퀴 다 소진하기 전에는 같은 문제가 절대 다시 나오지 않습니다.</li>
+    <li><strong>동적 문제는 정규화 키로 기억:</strong> 수식·수열 시그니처와 정답 텍스트를 해시한 키를 장르·난이도별로 최근 800개, 전체 최근 500개까지 기억해 동일·유사 문제와 연속 패턴을 피합니다.</li>
+    <li><strong>한 판 내 중복 0건:</strong> 한 판의 3문제는 서로 다른 장르로 뽑고, 같은 판 안에서 문제가 겹치면 즉시 다른 문제로 교체합니다.</li>
+    <li><strong>덱 소진 시에만 리셋:</strong> 해당 난이도의 정적 문제를 전부 소진한 경우에만 덱을 새로 셔플하며, 직전 마지막 문제들은 새 덱의 맨 뒤로 배치해 바로 반복되지 않게 합니다.</li>
+  </ol>
+
+  <h2 id="sec-faq">6. 자주 묻는 질문(FAQ)</h2>
+  <div class="faq-item"><p class="q">Q. 카카오 로그인 없이도 플레이할 수 있나요?</p><p class="a">네. 비로그인 상태로도 문제를 바로 풀 수 있고 점수는 브라우저에 자동 저장됩니다. 카카오로 로그인하면 그때까지 모은 점수가 계정으로 합산되고 내 학교 이름으로 지도에 반영됩니다.</p></div>
+  <div class="faq-item"><p class="q">Q. 학교 메일 인증은 왜 필요한가요?</p><p class="a">학교 메일(@*.ac.kr, skku.edu, dongguk.edu 등) 6자리 인증코드로 재학·졸업 여부를 확인합니다. 인증하면 보유 상한이 300P에서 400P로 늘어나고, 내 학교가 자동 설정되며, 기프티콘 응모권 1장이 지급됩니다.</p></div>
+  <div class="faq-item"><p class="q">Q. 응모권은 어떻게 사용하나요?</p><p class="a">학교 메일 인증을 마치면 프로필의 '기프티콘 응모권' 영역에 [응모하기] 버튼이 생깁니다. 누르면 해당 시즌 추첨에 자동 응모되며, 추첨은 시즌 종료 후 진행됩니다.</p></div>
+  <div class="faq-item"><p class="q">Q. 시즌은 언제 끝나나요?</p><p class="a">서울 45개 구역이 모두 어느 학교의 색으로 채워진 시점부터 72시간 카운트다운이 시작됩니다. 카운트다운이 끝나면 시즌이 마감되고 1위 학교 발표와 추첨이 진행된 뒤 다음 시즌이 시작됩니다.</p></div>
+  <div class="faq-item"><p class="q">Q. 판수 제한이 있나요?</p><p class="a">현재는 판수 제한 없이 무제한으로 연습할 수 있는 테스트 기간입니다. 정식 시즌 운영 시에는 비로그인·미인증·인증 등급별 일일 판수가 적용될 수 있습니다.</p></div>
+  <div class="faq-item"><p class="q">Q. 정답을 맞혔는데 포인트가 안 들어가요.</p><p class="a">보유 상한(300P 또는 400P)에 도달하면 초과분은 반영되지 않습니다. 지도에서 공격·방어에 포인트를 써서 보유량을 줄이면 다시 적립할 수 있습니다.</p></div>
+  <div class="faq-item"><p class="q">Q. 같은 문제가 또 나오나요?</p><p class="a">정적 문제는 덱을 한 바퀴 다 돌기 전까지 재출제되지 않고, 동적 문제도 최근 수백 개의 키를 기억해 반복을 피합니다. 한 판 안에서 같은 문제가 나오는 일은 없습니다.</p></div>
+  <div class="faq-item"><p class="q">Q. 개인정보는 어떻게 처리하나요?</p><p class="a">로그인에 필요한 카카오 닉네임·프로필 정보와 학교 이메일 인증 정보만 수집하며, 자세한 수집 항목·목적·보관 기간·파기 방법은 <a href="./privacy.html">개인정보처리방침</a>에서 확인할 수 있습니다.</p></div>
+
+  <div class="doc-actions">
+    <a class="pbtn-link primary" href="./index.html">⚔️ 게임하러 가기</a>
+    <a class="pbtn-link" href="./about.html">서비스 소개</a>
+    <a class="pbtn-link" href="./privacy.html">개인정보처리방침</a>
+    <a class="pbtn-link" href="./terms.html">이용약관</a>
+  </div>
+  <p class="meta-line">대학점령 · 서울 대학 대항전 픽셀 땅따먹기 · 게임 가이드 (최종 갱신: 2026년 12월)</p>
+</article>
+</main>
+
+<footer class="page-foot" aria-label="안내 링크">
+  <a href="./index.html">게임 홈</a>
+  <a href="./guide.html">게임 가이드</a>
+  <a href="./about.html">서비스 소개</a>
+  <a href="./privacy.html">개인정보처리방침</a>
+  <a href="./terms.html">이용약관</a>
+</footer>
+</body>
+</html>

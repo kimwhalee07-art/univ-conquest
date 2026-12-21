@@ -14,23 +14,80 @@ window.QuizBank = (function () {
     easy: { key: 'easy', name: '하', icon: '🌱', points: 10 }
   };
 
-  var RECENT_KEY = 'univ_conquest_recent_q_v1';
+  var RECENT_KEY = 'univ_conquest_recent_q_v1';   // 레거시 호환: 마지막 60개 문제 텍스트
   var RECENT_MAX = 60;
-  var recentPrompts = [];
+  var STATE_KEY = 'univ_conquest_qdedupe_v2';     // 유저별 출제 이력(정적 덱 + 동적 최근키)
+  var GLOBAL_RECENT_MAX = 500;                    // 최근 출제 정규화 키 전역 기억(≥300)
+  var DYN_BUCKET_MAX = 800;                       // 동적 장르·난이도별 최근 키 기억(≥300)
+  var STATIC_COOL = 12;                           // 정적 덱 한 바퀴 소진 후 리셋 시 직전 마지막 N개
+  var DYN_RETRY = 90;                             // 동적 중복 회피 최대 재시도
+  var DYN_FALLBACK_KEEP = 300;                    // 동적 버킷 폴백 리셋 시 보존할 최근 키
+
+  var recentPrompts = [];       // 레거시 recent (prompt text, 60개)
   var lastGenre = null;
   var lastSubType = null;
+  var qstate = { v: 2, decks: {}, dyn: {}, recent: [] };
+  var legacyRecentSeed = [];    // v2 최초 마이그레이션용: 기존 recent 60개
+  var memStore = null;
+  var lastStateSaveAt = 0;
+  var stats = { staticResets: 0, dynResets: 0, dynFallbacks: 0 };
 
-  function loadRecent() {
-    try {
-      var raw = localStorage.getItem(RECENT_KEY);
-      if (raw) {
-        var arr = JSON.parse(raw);
-        if (Array.isArray(arr)) recentPrompts = arr.slice(-RECENT_MAX);
-      }
-    } catch (e) { /* ignore */ }
+  function storageGet(k) {
+    try { if (typeof localStorage !== 'undefined' && localStorage) return localStorage.getItem(k); } catch (e) { /* ignore */ }
+    return memStore && memStore[k] != null ? memStore[k] : null;
+  }
+  function storageSet(k, v) {
+    try { if (typeof localStorage !== 'undefined' && localStorage) { localStorage.setItem(k, v); return; } } catch (e) { /* ignore */ }
+    if (!memStore) memStore = {};
+    memStore[k] = v;
+  }
+  function normText(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function sigHash(str) {
+    // 2×32bit (FNV-1a + djb2) → base36 ~13자. 정규화 키 충돌 최소화.
+    var h1 = 2166136261, h2 = 5381;
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      h1 ^= c; h1 = Math.imul(h1, 16777619);
+      h2 = (Math.imul(h2, 33) + c) | 0;
+    }
+    return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+  }
+  function promptKey(p) { return sigHash('p|' + normText(p)); }
+  function dynKeyFor(genre, diff, q) {
+    var ansTxt = q && q.options && q.answer != null ? normText(q.options[q.answer]) : '';
+    return sigHash('d|' + genre + '|' + diff + '|' + normText(q ? q.prompt : '') + '|' + ansTxt);
+  }
+
+  function defaultState() { return { v: 2, decks: {}, dyn: {}, recent: [] }; }
+  function sanitizeState(s) {
+    if (!s || typeof s !== 'object' || s.v !== 2) return null;
+    return {
+      v: 2,
+      decks: (s.decks && typeof s.decks === 'object') ? s.decks : {},
+      dyn: (s.dyn && typeof s.dyn === 'object') ? s.dyn : {},
+      recent: Array.isArray(s.recent) ? s.recent.slice(-GLOBAL_RECENT_MAX) : []
+    };
+  }
+  function saveState() {
+    try { storageSet(STATE_KEY, JSON.stringify(qstate)); } catch (e) { /* ignore */ }
+  }
+  function persistState(force) {
+    var now = Date.now ? Date.now() : 0;
+    if (force || now - lastStateSaveAt > 250) {
+      lastStateSaveAt = now;
+      saveState();
+    }
   }
   function saveRecent() {
-    try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentPrompts.slice(-RECENT_MAX))); } catch (e) { /* ignore */ }
+    try { storageSet(RECENT_KEY, JSON.stringify(recentPrompts.slice(-RECENT_MAX))); } catch (e) { /* ignore */ }
+  }
+
+  function pushRecentKey(k) {
+    if (!k) return;
+    var i = qstate.recent.indexOf(k);
+    if (i >= 0) qstate.recent.splice(i, 1);
+    qstate.recent.push(k);
+    if (qstate.recent.length > GLOBAL_RECENT_MAX) qstate.recent = qstate.recent.slice(-GLOBAL_RECENT_MAX);
   }
   function recordPrompt(p) {
     if (!p) return;
@@ -39,8 +96,131 @@ window.QuizBank = (function () {
     recentPrompts.push(p);
     if (recentPrompts.length > RECENT_MAX) recentPrompts = recentPrompts.slice(-RECENT_MAX);
     saveRecent();
+    pushRecentKey(promptKey(p));
   }
-  loadRecent();
+
+  function loadState() {
+    qstate = defaultState();
+    var loaded = null;
+    var raw = storageGet(STATE_KEY);
+    if (raw) {
+      try { loaded = sanitizeState(JSON.parse(raw)); } catch (e) { loaded = null; }
+    }
+    if (loaded) qstate = loaded;
+    var lraw = storageGet(RECENT_KEY);
+    recentPrompts = [];
+    legacyRecentSeed = [];
+    if (lraw) {
+      try {
+        var arr = JSON.parse(lraw);
+        if (Array.isArray(arr)) {
+          recentPrompts = arr.slice(-RECENT_MAX);
+          legacyRecentSeed = recentPrompts.slice();
+        }
+      } catch (e) { /* ignore */ }
+    }
+    if (!loaded && recentPrompts.length) {
+      // 기존(v1) 최근 이력을 새 전역 최근 키에 시드 → 이미 본 문제 바로 재출제 방지
+      for (var i = 0; i < recentPrompts.length; i++) pushRecentKey(promptKey(recentPrompts[i]));
+      saveState();
+    }
+  }
+  loadState();
+  function legacySeedMap() {
+    var m = {};
+    for (var i = 0; i < legacyRecentSeed.length; i++) m[normText(legacyRecentSeed[i])] = 1;
+    return m;
+  }
+
+  /* ---------- 정적 문제 덱 (한 바퀴 다 돌기 전까지 재출제 0) ---------- */
+  function newDeck(bucket, prompts) {
+    var seed = legacyRecentSeed.length ? legacySeedMap() : null;
+    var fresh = [], cool = [];
+    for (var i = 0; i < prompts.length; i++) {
+      if (seed && seed[normText(prompts[i])]) cool.push(i); else fresh.push(i);
+    }
+    var d = { order: shuffle(fresh).concat(shuffle(cool)), pos: 0, cycle: 1, last: [] };
+    qstate.decks[bucket] = d;
+    return d;
+  }
+  function resetDeck(bucket, prompts, prev) {
+    var n = prompts.length;
+    var coolN = Math.min(STATIC_COOL, Math.floor(n / 4));
+    var prevLast = (prev && Array.isArray(prev.last)) ? prev.last.slice(-coolN) : [];
+    var coolMap = {};
+    for (var c = 0; c < prevLast.length; c++) coolMap[prevLast[c]] = 1;
+    var rest = [];
+    for (var i = 0; i < n; i++) if (!coolMap[i]) rest.push(i);
+    // 직전 마지막 N개는 새 덱의 맨 뒤로 배치 → 최대 간격 확보
+    var d = { order: shuffle(rest).concat(shuffle(prevLast)), pos: 0, cycle: (prev && prev.cycle ? prev.cycle + 1 : 1), last: [] };
+    qstate.decks[bucket] = d;
+    stats.staticResets++;
+    return d;
+  }
+  function drawStaticIdx(bucket, prompts, usedMap) {
+    var d = qstate.decks[bucket];
+    if (!d || !Array.isArray(d.order) || d.order.length !== prompts.length || typeof d.pos !== 'number') {
+      d = newDeck(bucket, prompts);
+    }
+    for (var guard = 0; guard < prompts.length + 2; guard++) {
+      if (d.pos >= d.order.length) d = resetDeck(bucket, prompts, d);
+      var idx = d.order[d.pos++];
+      if (!Array.isArray(d.last)) d.last = [];
+      d.last.push(idx);
+      if (d.last.length > 64) d.last = d.last.slice(-64);
+      if (usedMap && usedMap[normText(prompts[idx])]) continue; // 같은 판 내 중복 차단
+      return idx;
+    }
+    return d.order[Math.max(0, d.pos - 1)];
+  }
+
+  function staticPool(genre, diff) {
+    var arr = genre === 'spelling' ? (SPELLING[diff] || SPELLING.mid)
+      : (genre === 'trivia' ? (TRIVIA[diff] || TRIVIA.mid) : (LOGIC[diff] || LOGIC.mid));
+    return arr.map(function (it) { return it.q; });
+  }
+  function staticRemaining(genre, diff) {
+    var bucket = genre + ':' + diff;
+    var d = qstate.decks[bucket];
+    var pool = staticPool(genre, diff);
+    if (!d || !Array.isArray(d.order) || d.order.length !== pool.length) return pool.length;
+    return Math.max(0, d.order.length - d.pos);
+  }
+  function allStaticExhausted(diff) {
+    return staticRemaining('spelling', diff) === 0 && staticRemaining('trivia', diff) === 0 && staticRemaining('logic', diff) === 0;
+  }
+  function resetTierStaticDecks(diff) {
+    ['spelling', 'trivia', 'logic'].forEach(function (g) {
+      var bucket = g + ':' + diff;
+      var pool = staticPool(g, diff);
+      var prev = qstate.decks[bucket];
+      if (prev && Array.isArray(prev.order) && prev.order.length === pool.length) resetDeck(bucket, pool, prev);
+      else newDeck(bucket, pool);
+    });
+  }
+
+  /* ---------- 동적 문제 최근 키 ---------- */
+  function dynArr(bucket) {
+    if (!Array.isArray(qstate.dyn[bucket])) qstate.dyn[bucket] = [];
+    return qstate.dyn[bucket];
+  }
+  function dynHas(bucket, key) {
+    var arr = qstate.dyn[bucket];
+    return !!arr && arr.indexOf(key) >= 0;
+  }
+  function dynPush(bucket, key) {
+    var arr = dynArr(bucket);
+    var i = arr.indexOf(key);
+    if (i >= 0) arr.splice(i, 1);
+    arr.push(key);
+    if (arr.length > DYN_BUCKET_MAX) arr.splice(0, arr.length - DYN_BUCKET_MAX);
+  }
+  function dynFallbackReset(bucket) {
+    var arr = dynArr(bucket);
+    if (arr.length > DYN_FALLBACK_KEEP) arr.splice(0, arr.length - DYN_FALLBACK_KEEP);
+    stats.dynResets++;
+    stats.dynFallbacks++;
+  }
 
   function cryptoRand() {
     try {
@@ -105,34 +285,35 @@ window.QuizBank = (function () {
       // 하(10P): 입문 — 10초 안에 부담 없이 풀리는 기본 사칙연산 · 퍼센트 · 거리 · 넓이
       var t = rint(1, 7);
       if (t === 1) {
-        a = rint(12, 68); b = rint(11, 59);
+        a = rint(12, 89); b = rint(11, 89);
         ans = a + b; prompt = a + ' + ' + b + ' = ?';
         traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 1, ans - 1];
       } else if (t === 2) {
-        a = rint(41, 98); b = rint(11, Math.min(39, a - 10));
+        a = rint(41, 99); b = rint(11, Math.min(49, a - 10));
         ans = a - b; prompt = a + ' − ' + b + ' = ?';
         traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 1, ans - 1];
       } else if (t === 3) {
-        a = rint(11, 24); b = rint(3, 8);
+        a = rint(11, 29); b = rint(3, 9);
         ans = a * b; prompt = a + ' × ' + b + ' = ?';
         traps = [ans + b, ans - b, ans + 10, ans - 10, ans + 2];
       } else if (t === 4) {
-        d = rint(3, 9); b = rint(6, 22); a = d * b;
+        d = rint(3, 9); b = rint(6, 24); a = d * b;
         ans = b; prompt = a + ' ÷ ' + d + ' = ?';
         traps = [ans + 1, ans - 1, ans + 2, ans - 2, ans + 3, ans + 10];
       } else if (t === 5) {
-        var p = pick([10, 20, 25, 50]);
-        var base = pick([20, 40, 60, 80, 100, 120, 160, 200, 240, 280, 320, 360, 400]);
+        var p = pick([5, 10, 15, 20, 25, 30, 40, 50, 60, 75]);
+        var base = rint(2, 40) * 20;
         ans = Math.round(base * p / 100);
         prompt = fmt(base) + '의 ' + p + '% = ?';
         traps = [ans + 10, ans - 10, ans + 5, ans - 5, ans * 2];
       } else if (t === 6) {
-        a = pick([30, 40, 50, 60, 70, 80, 90, 100]); b = rint(2, 6);
+        a = pick([24, 30, 32, 36, 40, 45, 48, 50, 54, 60, 64, 70, 72, 75, 80, 90, 96, 100, 108, 110, 120]);
+        b = rint(2, 9);
         ans = a * b; suffix = 'km';
         prompt = '시속 ' + a + 'km로 ' + b + '시간 이동한 거리는?';
         traps = [ans + a, ans - a, ans + 20, ans - 20, ans + 10];
       } else {
-        a = rint(4, 18); b = rint(3, 14);
+        a = rint(4, 24); b = rint(3, 20);
         if (cryptoRand() < 0.5) {
           ans = a * b;
           prompt = '가로 ' + a + ', 세로 ' + b + '인 직사각형의 넓이는?';
@@ -143,66 +324,66 @@ window.QuizBank = (function () {
           traps = [a + b, a * b, ans + 2, ans - 2, ans + 4];
         }
       }
+      return { genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice', prompt: prompt, sub: sub, options: null, answer: 0, tip: '', _ans: ans, _traps: traps, _suffix: suffix, _subType: 'arith-easy-k' + t };
     } else if (diff === 'mid') {
       // 중(20P): 집중해야 풀리는 2단계 복합 연산 · 두 자리 곱셈 · 나눗셈 결합 · 할인 역산 · 도형
       var t2 = rint(1, 8);
       if (t2 === 1) {
-        a = rint(11, 26); b = rint(4, 8); c = rint(12, 48);
+        a = rint(11, 29); b = rint(4, 9); c = rint(12, 60);
         ans = a * b + c; prompt = '(' + a + ' × ' + b + ') + ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 2, ans - 2, a * b - c];
       } else if (t2 === 2) {
-        a = rint(13, 28); b = rint(5, 9); c = rint(14, 52);
+        a = rint(13, 32); b = rint(5, 9); c = rint(14, 56);
         while (a * b - c < 20) a += 2;
         ans = a * b - c; prompt = '(' + a + ' × ' + b + ') − ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 20];
       } else if (t2 === 3) {
-        a = rint(12, 22); b = rint(11, 16);
+        a = rint(12, 29); b = rint(11, 19);
         ans = a * b; prompt = a + ' × ' + b + ' = ?';
         traps = [ans + 10, ans - 10, ans + a, ans - b, ans + 20];
       } else if (t2 === 4) {
-        d = rint(6, 13); b = rint(12, 29); c = rint(11, 44); a = d * b;
+        d = rint(6, 13); b = rint(12, 29); c = rint(11, 48); a = d * b;
         ans = b + c; prompt = fmt(a) + ' ÷ ' + d + ' + ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 2, ans - 2, ans + 4];
       } else if (t2 === 5) {
-        var p2 = pick([15, 25, 30, 35, 40, 45]);
-        var base2 = pick([120, 140, 160, 180, 200, 220, 240, 260, 280, 320, 360, 400]);
+        var p2 = pick([15, 25, 30, 35, 40, 45, 55, 65, 70, 80]);
+        var base2 = rint(6, 30) * 20;
         ans = Math.round(base2 * p2 / 100);
         prompt = fmt(base2) + '의 ' + p2 + '% = ?';
         traps = [ans + 10, ans - 10, ans + 5, ans - 5, Math.round(base2 * (p2 + 5) / 100)];
       } else if (t2 === 6) {
-        var disc = pick([20, 25, 50]);
-        var unit = disc === 25 ? 4000 : (disc === 20 ? 5000 : 2000);
-        var orig = unit * rint(3, 14);
+        var disc = pick([10, 15, 20, 25, 30, 40, 50]);
+        var orig = rint(4, 60) * 2000;
         var sale = Math.round(orig * (100 - disc) / 100);
         ans = orig; suffix = '원';
         prompt = disc + '% 할인 후 ' + fmt(sale) + '원일 때 원가는?';
         traps = [Math.round(sale * (100 + disc) / 100), orig + 4000, orig - 4000, orig + 5000, orig - 5000];
       } else if (t2 === 7) {
-        a = rint(6, 24) * 2; b = rint(5, 19);
+        a = rint(6, 24) * 2; b = rint(5, 21);
         ans = Math.round(a * b / 2);
         prompt = '밑변 ' + a + ', 높이 ' + b + '인 삼각형의 넓이는?';
         traps = [a * b, ans + a, ans - b, ans + 4, ans - 4];
       } else {
-        var spd = pick([40, 50, 60, 80, 90, 100, 120]);
-        var mins = pick([30, 45, 90, 120, 150, 180]);
-        var dist = Math.round(spd * mins / 60);
-        // 정확한 정수 거리 보장
-        while ((spd * mins) % 60 !== 0) mins = pick([30, 60, 90, 120, 150, 180]);
-        dist = (spd * mins) / 60;
+        var spd = pick([30, 40, 45, 50, 60, 70, 80, 90, 100, 110, 120]);
+        var mins = pick([20, 30, 40, 45, 60, 75, 90, 120, 150, 180, 240]);
+        var tries = 0;
+        while ((spd * mins) % 60 !== 0 && tries++ < 30) mins = pick([30, 60, 90, 120, 150, 180, 240]);
+        var dist = (spd * mins) / 60;
         ans = dist; suffix = 'km';
         prompt = '시속 ' + spd + 'km로 ' + mins + '분 이동한 거리는?';
         traps = [ans + 10, ans - 10, ans + 15, ans - 15, ans + 20];
       }
+      return { genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice', prompt: prompt, sub: sub, options: null, answer: 0, tip: '', _ans: ans, _traps: traps, _suffix: suffix, _subType: 'arith-mid-k' + t2 };
     } else {
       // 상(30P): 10초 변별력 고난도 — 복합 사칙 · 두 자리 나눗셈 · 역산 · 제곱차 · 중복 할인 · 조합
       var t3 = rint(1, 7);
       if (t3 === 1) {
-        a = rint(17, 34); b = rint(12, 18); c = rint(55, 175);
+        a = rint(17, 39); b = rint(12, 19); c = rint(55, 185);
         while (a * b - c < 50) a += 4;
         ans = a * b - c; prompt = '(' + a + ' × ' + b + ') − ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 20, ans - 20, ans + 4, ans - 4];
       } else if (t3 === 2) {
-        a = rint(240, 520); b = rint(11, 19); c = rint(8, 14);
+        a = rint(240, 560); b = rint(11, 19); c = rint(8, 14);
         while (a - b * c < 30) a += 60;
         ans = a - b * c; prompt = a + ' − ' + b + ' × ' + c + ' = ?';
         traps = [ans + 10, ans - 10, ans + 20, ans - 20, ans + 4, ans - 4];
@@ -215,44 +396,52 @@ window.QuizBank = (function () {
       } else if (t3 === 4) {
         var inc = cryptoRand() < 0.35;
         if (inc) {
-          var pInc = pick([20, 25]);
-          var origI = pick([20000, 24000, 32000, 36000, 40000, 48000, 56000, 60000, 72000]);
+          var pInc = pick([10, 20, 25, 50]);
+          var origI = rint(20, 150) * 1000;
           var afterI = Math.round(origI * (100 + pInc) / 100);
           ans = origI; suffix = '원';
           prompt = pInc + '% 인상 후 ' + fmt(afterI) + '원일 때 원가는?';
           traps = [Math.round(afterI * (100 - pInc) / 100), origI + 4000, origI - 4000, origI + 6000];
         } else {
-          var pDec = pick([20, 25, 30, 40]);
-          var origD = pick([20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000]);
+          var pDec = pick([15, 20, 25, 30, 40, 50]);
+          var origD = rint(20, 150) * 1000;
           var saleD = Math.round(origD * (100 - pDec) / 100);
           ans = origD; suffix = '원';
           prompt = pDec + '% 할인 후 ' + fmt(saleD) + '원일 때 원가는?';
           traps = [Math.round(saleD * (100 + pDec) / 100), origD + 4000, origD - 4000, origD + 5000, origD - 5000];
         }
       } else if (t3 === 5) {
-        b = rint(11, 35); var gap = rint(2, 12); a = b + gap;
+        b = rint(11, 45); var gap = rint(2, 20); a = b + gap;
         ans = a * a - b * b; prompt = a + '² − ' + b + '² = ?';
         traps = [gap * gap, ans + 10, ans - 10, ans + 20, ans - 20];
       } else if (t3 === 6) {
-        // 연속한 세 자연수의 합 → 가장 큰 수
-        var midN = rint(15, 195);
+        var midN = rint(15, 400);
         var sum3 = midN * 3;
         ans = midN + 1;
         prompt = '연속한 세 자연수의 합이 ' + sum3 + '일 때 가장 큰 수는?';
         traps = [midN, midN + 2, midN - 1, midN + 3];
       } else {
-        var n = rint(6, 25);
-        ans = Math.round(n * (n - 1) / 2); suffix = '가지';
-        prompt = n + '명 중 대표 2명을 뽑는 경우의 수는?';
-        traps = [n * (n - 1), ans + n, ans - 2, ans + 3, n * 2];
+        if (cryptoRand() < 0.5) {
+          var n = rint(6, 60);
+          ans = Math.round(n * (n - 1) / 2); suffix = '가지';
+          prompt = n + '명 중 대표 2명을 뽑는 경우의 수는?';
+          traps = [n * (n - 1), ans + n, ans - 2, ans + 3, n * 2];
+        } else {
+          var hn = rint(5, 40);
+          ans = hn * (hn - 1) / 2; suffix = '번';
+          prompt = hn + '명이 서로 한 번씩 악수하면 총 몇 번일까?';
+          traps = [hn * (hn - 1), ans + hn, ans - 2, ans + 3, hn * 2];
+        }
       }
+      return { genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice', prompt: prompt, sub: sub, options: null, answer: 0, tip: '', _ans: ans, _traps: traps, _suffix: suffix, _subType: 'arith-hard-k' + t3 };
     }
-    var o = makeNumOptions(ans, traps, suffix);
+  }
+  function finalizeNum(q) {
+    var o = makeNumOptions(q._ans, q._traps, q._suffix);
     return {
-      genre: 'arith', genreLabel: '🧮 수리·암산', type: 'choice',
-      prompt: prompt, sub: sub,
-      options: o.options, answer: o.answer,
-      tip: '정답은 ' + fmt(ans) + suffix
+      genre: q.genre, genreLabel: q.genreLabel, type: q.type, subType: q._subType,
+      prompt: q.prompt, sub: q.sub, options: o.options, answer: o.answer,
+      tip: '정답은 ' + fmt(q._ans) + (q._suffix || '')
     };
   }
 
@@ -360,35 +549,45 @@ window.QuizBank = (function () {
     ]
   };
 
-  function makePuzzle(diff, used, excludeRecent) {
+  function tagSub(q, st) { q.subType = st; return q; }
+
+  // 동적 생성 수열·추론 (논리 정적 문항 LOGIC 은 덱에서 별도 출제)
+  function makePuzzleDynamic(diff) {
     if (diff === 'easy') {
-      var k = rint(1, 5);
+      var k = rint(1, 4);
       if (k === 1) {
         // 등차수열
-        var s0 = rint(2, 30), d0 = rint(2, 12), seq = [];
+        var s0 = rint(2, 60), d0 = rint(2, 20), seq = [];
         for (var i = 0; i < 5; i++) seq.push(s0 + i * d0);
         var ans = s0 + 5 * d0;
         var o = makeNumOptions(ans, [ans + d0, ans - d0, ans + 2, ans - 2]);
-        return { genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: seq.join(', ') + ', ?', sub: '규칙을 찾아 빈칸의 수를 골라라!', options: o.options, answer: o.answer, tip: '+' + d0 + '씩 증가 → ' + ans };
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: seq.join(', ') + ', ?', sub: '규칙을 찾아 빈칸의 수를 골라라!', options: o.options, answer: o.answer, tip: '+' + d0 + '씩 증가 → ' + ans }, 'puzzle-easy-k1');
       } else if (k === 2) {
         // 요일 추론
-        var dIdx = rint(0, 6), add = rint(8, 45);
+        var dIdx = rint(0, 6), add = rint(8, 60);
         var ansDay = DAYS[(dIdx + add) % 7];
         var pool = shuffle(DAYS.filter(function (x) { return x !== ansDay; })).slice(0, 3);
         var opts = shuffle([ansDay].concat(pool));
-        return { genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: '오늘이 ' + DAYS[dIdx] + '이면 ' + add + '일 뒤는 무슨 요일?', sub: '7로 나눈 나머지를 활용하라!', options: opts, answer: opts.indexOf(ansDay), tip: add + ' = 7×' + Math.floor(add / 7) + '+' + (add % 7) + ' → ' + ansDay };
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: '오늘이 ' + DAYS[dIdx] + '이면 ' + add + '일 뒤는 무슨 요일?', sub: '7로 나눈 나머지를 활용하라!', options: opts, answer: opts.indexOf(ansDay), tip: add + ' = 7×' + Math.floor(add / 7) + '+' + (add % 7) + ' → ' + ansDay }, 'puzzle-easy-k2');
       } else if (k === 3) {
-        // 알파벳 규칙
-        var st = rint(0, 12), step = rint(1, 3), arr = [];
-        for (var j = 0; j < 4; j++) arr.push(ALPHA[st + j * step]);
-        var ansCh = ALPHA[st + 4 * step];
-        var cands = [ALPHA[st + 4 * step + 1], ALPHA[st + 4 * step - 1], ALPHA[st + 4 * step + 2]].filter(function (c) { return c && c !== ansCh; });
+        // 알파벳 규칙 (오름/내림 × 간격 1~4)
+        var step = rint(1, 4), dir = cryptoRand() < 0.5 ? 1 : -1;
+        var span = 5 * step;
+        var minSt = dir === 1 ? 0 : span;
+        var maxSt = dir === 1 ? 25 - span : 25;
+        var st = rint(minSt, maxSt), arr = [];
+        for (var j = 0; j < 5; j++) arr.push(ALPHA[st + j * step * dir]);
+        var ansCh = ALPHA[st + 5 * step * dir];
+        var cands = [];
+        [st + 6 * step * dir, st + 4 * step * dir, st + 5 * step * dir + dir, st + 5 * step * dir - dir].forEach(function (ix) {
+          if (ix >= 0 && ix < 26 && ALPHA[ix] !== ansCh && cands.indexOf(ALPHA[ix]) < 0) cands.push(ALPHA[ix]);
+        });
         while (cands.length < 3) { var rc = ALPHA[rint(0, 25)]; if (rc !== ansCh && cands.indexOf(rc) < 0) cands.push(rc); }
         var optsA = shuffle([ansCh].concat(cands.slice(0, 3)));
-        return { genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: arr.join(', ') + ', ?', sub: '다음에 올 알파벳은?', options: optsA, answer: optsA.indexOf(ansCh), tip: '+' + step + '칸씩 이동 → ' + ansCh };
-      } else if (k === 4) {
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: arr.join(', ') + ', ?', sub: '다음에 올 알파벳은?', options: optsA, answer: optsA.indexOf(ansCh), tip: (dir > 0 ? '+' : '−') + step + '칸씩 이동 → ' + ansCh }, 'puzzle-easy-k3');
+      } else {
         // 시간 더하기
-        var hh = rint(1, 10), mm = pick([10, 15, 20, 25, 30, 35, 40, 45, 50]), plus = pick([25, 35, 40, 45, 50, 55, 75, 80, 95]);
+        var hh = rint(1, 11), mm = rint(1, 11) * 5, plus = pick([25, 30, 35, 40, 45, 50, 55, 65, 75, 80, 95, 105, 115, 135, 150, 165]);
         var tot = hh * 60 + mm + plus;
         var nh = Math.floor(tot / 60), nm = tot % 60;
         var fmtT = function (H, M) { return H + '시 ' + (M === 0 ? '정각' : M + '분'); };
@@ -399,85 +598,74 @@ window.QuizBank = (function () {
           if (setT.indexOf(s) < 0 && setT.length < 4) setT.push(s);
         });
         var optsT = shuffle(setT);
-        return { genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: hh + '시 ' + mm + '분에서 ' + plus + '분 뒤 시각은?', sub: '정확한 시각을 골라라!', options: optsT, answer: optsT.indexOf(ansT), tip: '정답은 ' + ansT };
-      } else {
-        var it = pickFresh(LOGIC.easy, used, excludeRecent);
-        var cor = it.opts[0], ord = shuffle(it.opts);
-        return { genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: it.q, sub: '가볍게 생각해 보자!', options: ord, answer: ord.indexOf(cor), tip: it.tip };
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·추론', type: 'choice', prompt: hh + '시 ' + mm + '분에서 ' + plus + '분 뒤 시각은?', sub: '정확한 시각을 골라라!', options: optsT, answer: optsT.indexOf(ansT), tip: '정답은 ' + ansT }, 'puzzle-easy-k4');
       }
     } else if (diff === 'mid') {
-      var k2 = rint(1, 5);
+      var k2 = rint(1, 4);
       if (k2 === 1) {
         // 계차수열
-        var a0 = rint(2, 16), d1 = rint(2, 6), dd = rint(1, 4), seq2 = [], cur = a0;
+        var a0 = rint(2, 20), d1 = rint(2, 8), dd = rint(1, 5), seq2 = [], cur = a0;
         for (var i2 = 0; i2 < 5; i2++) { seq2.push(cur); cur += d1 + i2 * dd; }
         var o2 = makeNumOptions(cur, [cur - dd, cur + dd, cur + 2, cur - 2]);
-        return { genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq2.join(', ') + ', ?', sub: '계차 규칙을 찾아라!', options: o2.options, answer: o2.answer, tip: '계차 +' + d1 + ', +' + (d1 + dd) + '… → ' + cur };
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq2.join(', ') + ', ?', sub: '계차 규칙을 찾아라!', options: o2.options, answer: o2.answer, tip: '계차 +' + d1 + ', +' + (d1 + dd) + '… → ' + cur }, 'puzzle-mid-k1');
       } else if (k2 === 2) {
         // 교대 수열
-        var x0 = rint(2, 14), dx = rint(2, 6), y0 = rint(18, 36), dy = rint(2, 5);
+        var x0 = rint(2, 16), dx = rint(2, 8), y0 = rint(18, 48), dy = rint(2, 7);
         var seq3 = [x0, y0, x0 + dx, y0 - dy, x0 + 2 * dx, y0 - 2 * dy];
         var ans3 = x0 + 3 * dx;
         var o3 = makeNumOptions(ans3, [y0 - 3 * dy, ans3 + dx, ans3 - dx, ans3 + 2]);
-        return { genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq3.join(', ') + ', ?', sub: '홀수·짝수 번째를 나눠 보라!', options: o3.options, answer: o3.answer, tip: '홀수항 +' + dx + ' → ' + ans3 };
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq3.join(', ') + ', ?', sub: '홀수·짝수 번째를 나눠 보라!', options: o3.options, answer: o3.answer, tip: '홀수항 +' + dx + ' → ' + ans3 }, 'puzzle-mid-k2');
       } else if (k2 === 3) {
-        // 시침·분침 각도 (H시 30분)
-        var hr = rint(1, 11);
-        var hAng = hr * 30 + 15, mAng = 180;
+        // 시침·분침 각도 (H시 M분, M은 10·20·30·40·50분 → 정수 각도 보장)
+        var hr = rint(1, 12), mn = pick([10, 20, 30, 40, 50]);
+        var hAng = hr * 30 + mn * 0.5, mAng = mn * 6;
         var diffA = Math.abs(hAng - mAng);
         var ansA = Math.min(diffA, 360 - diffA);
         var oA = makeNumOptions(ansA, [ansA + 15, Math.max(5, ansA - 15), ansA + 10, Math.max(5, ansA - 10)], '도');
-        return { genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: hr + '시 30분일 때 시침과 분침이 이루는 작은 각도는?', sub: '시침도 30분만큼 움직인다!', options: oA.options, answer: oA.answer, tip: '|' + hAng + '°−180°| → ' + ansA + '도' };
-      } else if (k2 === 4) {
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: hr + '시 ' + mn + '분일 때 시침과 분침이 이루는 작은 각도는?', sub: '시침도 분만큼 움직인다!', options: oA.options, answer: oA.answer, tip: '|' + hAng + '°−' + mAng + '°| → ' + ansA + '도' }, 'puzzle-mid-k3');
+      } else {
         // n² ± k 수열
-        var n0 = rint(2, 8), off = pick([-3, -2, -1, 1, 2, 3, 4]), seq4 = [];
+        var n0 = rint(2, 12), off = pick([-4, -3, -2, -1, 1, 2, 3, 4, 5, 6]), seq4 = [];
+        if (n0 * n0 + off < 0) off = Math.abs(off);
         for (var i4 = 0; i4 < 5; i4++) seq4.push((n0 + i4) * (n0 + i4) + off);
         var ans4 = (n0 + 5) * (n0 + 5) + off;
         var o4 = makeNumOptions(ans4, [ans4 - off, ans4 + 2, ans4 - 2, ans4 + 4]);
-        return { genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq4.join(', ') + ', ?', sub: '제곱수 규칙을 찾아라!', options: o4.options, answer: o4.answer, tip: 'n²' + (off >= 0 ? '+' + off : off) + ' → ' + ans4 };
-      } else {
-        var it2 = pickFresh(LOGIC.mid, used, excludeRecent);
-        var cor2 = it2.opts[0], ord2 = shuffle(it2.opts);
-        return { genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: it2.q, sub: '함정에 속지 마라!', options: ord2, answer: ord2.indexOf(cor2), tip: it2.tip };
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 수열·논리', type: 'choice', prompt: seq4.join(', ') + ', ?', sub: '제곱수 규칙을 찾아라!', options: o4.options, answer: o4.answer, tip: 'n²' + (off >= 0 ? '+' + off : off) + ' → ' + ans4 }, 'puzzle-mid-k4');
       }
     } else {
-      var k3 = rint(1, 5);
+      var k3 = rint(1, 4);
       if (k3 === 1) {
         // 피보나치 변형
-        var f1 = rint(2, 14), f2 = rint(3, 16), fk = pick([-2, -1, 0, 1, 2, 3]);
+        var f1 = rint(2, 20), f2 = rint(3, 24), fk = pick([-3, -2, -1, 0, 1, 2, 3, 4]);
         var sq = [f1, f2];
         for (var j2 = 2; j2 < 6; j2++) sq.push(sq[j2 - 1] + sq[j2 - 2] + fk);
         var ansF = sq[5] + sq[4] + fk;
         var oF = makeNumOptions(ansF, [ansF + 1, ansF - 1, ansF + 2, ansF - 2, ansF + 4]);
-        return { genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq.join(', ') + ', ?', sub: '앞 두 항의 관계를 파악하라!', options: oF.options, answer: oF.answer, tip: '앞 두 수 합' + (fk === 0 ? '' : (fk > 0 ? '+' + fk : fk)) + ' → ' + ansF };
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq.join(', ') + ', ?', sub: '앞 두 항의 관계를 파악하라!', options: oF.options, answer: oF.answer, tip: '앞 두 수 합' + (fk === 0 ? '' : (fk > 0 ? '+' + fk : fk)) + ' → ' + ansF }, 'puzzle-hard-k1');
       } else if (k3 === 2) {
-        // 교대 연산: ×2, +k 반복 (sq2: v0, ×2, +k, ×2, +k, ×2 → 다음 7번째 항은 +k 차례!)
-        var v3 = rint(2, 24), addK = rint(2, 15), sq2 = [v3];
+        // 교대 연산: ×2, +k 반복
+        var v3 = rint(2, 30), addK = rint(2, 20), sq2 = [v3];
         for (var m = 0; m < 5; m++) {
           v3 = (m % 2 === 0) ? (v3 * 2) : (v3 + addK);
           sq2.push(v3);
         }
         var ansC = v3 + addK;
         var oC = makeNumOptions(ansC, [v3 * 2, ansC + addK, Math.max(1, ansC - addK), ansC + 2, Math.max(1, ansC - 2)]);
-        return { genre: 'puzzle', subType: 'puzzle-hard-alt', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq2.join(', ') + ', ?', sub: '×2와 덧셈 교대 규칙을 찾아라!', options: oC.options, answer: oC.answer, tip: '×2, +' + addK + ' 교대 (다음은 +' + addK + ') → ' + ansC };
+        return tagSub({ genre: 'puzzle', subType: 'puzzle-hard-alt', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq2.join(', ') + ', ?', sub: '×2와 덧셈 교대 규칙을 찾아라!', options: oC.options, answer: oC.answer, tip: '×2, +' + addK + ' 교대 (다음은 +' + addK + ') → ' + ansC }, 'puzzle-hard-alt');
       } else if (k3 === 3) {
         // 계차가 등비 (×2씩 커지는 차)
-        var u0 = rint(2, 45), g0 = rint(2, 9), sq3 = [], cur3 = u0;
+        var u0 = rint(2, 60), g0 = rint(2, 12), sq3 = [], cur3 = u0;
         for (var m3 = 0; m3 < 5; m3++) { sq3.push(cur3); cur3 += g0 * Math.pow(2, m3); }
         var oA3 = makeNumOptions(cur3, [cur3 - g0, cur3 + g0, cur3 - 4, cur3 + 8]);
-        return { genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq3.join(', ') + ', ?', sub: '계차가 2배씩 커지는 수열!', options: oA3.options, answer: oA3.answer, tip: '계차 2배 증가 → ' + cur3 };
-      } else if (k3 === 4) {
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: sq3.join(', ') + ', ?', sub: '계차가 2배씩 커지는 수열!', options: oA3.options, answer: oA3.answer, tip: '계차 2배 증가 → ' + cur3 }, 'puzzle-hard-k3');
+      } else {
         // 배수 포함·배제 개수 (1~N 중 p 또는 q의 배수 개수)
-        var N = rint(25, 180);
+        var N = rint(25, 250);
         var pM = pick([2, 3, 4]), qM = pM === 2 ? pick([3, 5, 7]) : (pM === 3 ? pick([4, 5, 7]) : pick([5, 7]));
         var lcm = pM * qM;
         var cnt = Math.floor(N / pM) + Math.floor(N / qM) - Math.floor(N / lcm);
         var oM = makeNumOptions(cnt, [cnt + 1, cnt - 1, cnt + Math.floor(N / lcm), cnt + 2]);
-        return { genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: '1부터 ' + N + '까지 자연수 중 ' + pM + ' 또는 ' + qM + '의 배수는 몇 개?', sub: '공배수 중복을 빼라!', options: oM.options, answer: oM.answer, tip: '포함·배제 원리 → ' + cnt + '개' };
-      } else {
-        var it3 = pickFresh(LOGIC.hard, used, excludeRecent);
-        var cor3 = it3.opts[0], ord3 = shuffle(it3.opts);
-        return { genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: it3.q, sub: '논리 함정을 피해라!', options: ord3, answer: ord3.indexOf(cor3), tip: it3.tip };
+        return tagSub({ genre: 'puzzle', genreLabel: '🧠 고난도 추론', type: 'choice', prompt: '1부터 ' + N + '까지 자연수 중 ' + pM + ' 또는 ' + qM + '의 배수는 몇 개?', sub: '공배수 중복을 빼라!', options: oM.options, answer: oM.answer, tip: '포함·배제 원리 → ' + cnt + '개' }, 'puzzle-hard-k4');
       }
     }
   }
@@ -688,24 +876,15 @@ window.QuizBank = (function () {
     ]
   };
 
-  function pickFresh(pool, used, excludeRecent) {
-    var avail = pool.filter(function (it) {
-      if (used && used.indexOf(it.q) >= 0) return false;
-      if (excludeRecent && recentPrompts.indexOf(it.q) >= 0) return false;
-      return true;
-    });
-    if (avail.length > 0) return pick(avail);
-    var notUsed = pool.filter(function (it) { return !used || used.indexOf(it.q) < 0; });
-    return pick(notUsed.length ? notUsed : pool);
-  }
-
-  function makeSpelling(diff, used, excludeRecent) {
+  function makeSpelling(diff, usedMap) {
     var pool = SPELLING[diff] || SPELLING.mid;
-    var item = pickFresh(pool, used, excludeRecent);
+    var prompts = pool.map(function (it) { return it.q; });
+    var idx = drawStaticIdx('spelling:' + diff, prompts, usedMap);
+    var item = pool[idx];
     var correct = item.opts[0];
     var order = shuffle(item.opts);
     return {
-      genre: 'spelling', genreLabel: '✏️ 어문·맞춤법', type: 'choice',
+      genre: 'spelling', genreLabel: '✏️ 어문·맞춤법', type: 'choice', subType: 'spelling:' + diff,
       prompt: item.q, sub: '표준어·맞춤법·외래어 표기!',
       options: order, answer: order.indexOf(correct), tip: item.tip
     };
@@ -917,59 +1096,130 @@ window.QuizBank = (function () {
     ]
   };
 
-  function makeTrivia(diff, used, excludeRecent) {
+  function makeTrivia(diff, usedMap) {
     var pool = TRIVIA[diff] || TRIVIA.mid;
-    var item = pickFresh(pool, used, excludeRecent);
+    var prompts = pool.map(function (it) { return it.q; });
+    var idx = drawStaticIdx('trivia:' + diff, prompts, usedMap);
+    var item = pool[idx];
     var correct = item.opts[0];
     var order = shuffle(item.opts);
     return {
-      genre: 'trivia', genreLabel: '🌍 시사·상식', type: 'choice',
+      genre: 'trivia', genreLabel: '🌍 시사·상식', type: 'choice', subType: 'trivia:' + diff,
       prompt: item.q, sub: '정확한 답을 골라라!',
+      options: order, answer: order.indexOf(correct), tip: item.tip
+    };
+  }
+
+  function makeLogicQuestion(diff, usedMap) {
+    var pool = LOGIC[diff] || LOGIC.mid;
+    var prompts = pool.map(function (it) { return it.q; });
+    var idx = drawStaticIdx('logic:' + diff, prompts, usedMap);
+    var item = pool[idx];
+    var correct = item.opts[0];
+    var order = shuffle(item.opts);
+    return {
+      genre: 'puzzle', genreLabel: '🧠 논리·추론', type: 'choice', subType: 'puzzle-logic',
+      prompt: item.q, sub: '논리 함정을 피해라!',
       options: order, answer: order.indexOf(correct), tip: item.tip
     };
   }
 
   var GENRES = ['arith', 'puzzle', 'spelling', 'trivia'];
 
-  function makeQuestionRaw(diff, genre, used, excludeRecent) {
-    diff = DIFF[diff] ? diff : 'mid';
-    if (genre === 'arith') return makeArith(diff);
-    if (genre === 'puzzle') return makePuzzle(diff, used, excludeRecent);
-    if (genre === 'spelling') return makeSpelling(diff, used, excludeRecent);
-    return makeTrivia(diff, used, excludeRecent);
+  function makeStaticQuestion(diff, genre, usedMap) {
+    if (genre === 'spelling') return makeSpelling(diff, usedMap);
+    if (genre === 'trivia') return makeTrivia(diff, usedMap);
+    return makeLogicQuestion(diff, usedMap);
+  }
+
+  function makeDynamicQuestion(diff, genre, usedMap, avoidSub) {
+    var bucket = genre + ':' + diff;
+    var last = null;
+    for (var attempt = 0; attempt < DYN_RETRY; attempt++) {
+      var cand = genre === 'arith' ? makeArith(diff) : makePuzzleDynamic(diff);
+      if (cand._ans !== undefined) cand = finalizeNum(cand);
+      last = cand;
+      if (usedMap && usedMap[normText(cand.prompt)]) continue;                 // 같은 판 중복 차단
+      var k = dynKeyFor(genre, diff, cand);
+      if (dynHas(bucket, k)) continue;                                         // 카테고리·난이도별 최근 동적 키(≥300)
+      if (qstate.recent.indexOf(promptKey(cand.prompt)) >= 0) continue;         // 전역 최근 500개 키
+      if (avoidSub && attempt < 12 && cand.subType && cand.subType === avoidSub) continue; // 직전 하위유형 연속 회피
+      dynPush(bucket, k);
+      return cand;
+    }
+    // 폴백: 해당 버킷의 동적 문제 공간을 정말 다 소진한 예외 상황 → 최근 300개만 남기고 리셋 후 재시도
+    dynFallbackReset(bucket);
+    for (var a2 = 0; a2 < DYN_RETRY; a2++) {
+      var c2 = genre === 'arith' ? makeArith(diff) : makePuzzleDynamic(diff);
+      if (c2._ans !== undefined) c2 = finalizeNum(c2);
+      last = c2;
+      if (usedMap && usedMap[normText(c2.prompt)]) continue;
+      var k2 = dynKeyFor(genre, diff, c2);
+      if (dynHas(bucket, k2)) continue;
+      dynPush(bucket, k2);
+      return c2;
+    }
+    if (last) dynPush(bucket, dynKeyFor(genre, diff, last));
+    return last;
   }
 
   function makeQuestion(diff, genre, used, opts) {
     diff = DIFF[diff] ? diff : 'mid';
+    if (genre !== 'arith' && genre !== 'puzzle' && genre !== 'spelling') genre = 'trivia';
     var trackHistory = !(opts && opts.skipHistory);
+    used = used || [];
+    var usedMap = {};
+    for (var u = 0; u < used.length; u++) usedMap[normText(used[u])] = 1;
     var q = null;
-    for (var attempt = 0; attempt < 40; attempt++) {
-      var cand = makeQuestionRaw(diff, genre, used, trackHistory);
-      var dupUsed = used && used.indexOf(cand.prompt) >= 0;
-      var dupRecent = trackHistory && recentPrompts.indexOf(cand.prompt) >= 0;
-      var sameSub = trackHistory && cand.subType && cand.subType === lastSubType && attempt < 18;
-      q = cand;
-      if (!dupUsed && !dupRecent && !sameSub) break;
+    if (genre === 'spelling' || genre === 'trivia') {
+      q = makeStaticQuestion(diff, genre, usedMap);
+    } else if (genre === 'arith') {
+      q = makeDynamicQuestion(diff, 'arith', usedMap, trackHistory ? lastSubType : null);
+    } else {
+      // puzzle: 동적 4종 + 논리 정적 덱(약 1/5 비중). 직전 하위 유형 연속 회피.
+      var wantLogic = staticRemaining('logic', diff) > 0 && (lastSubType !== 'puzzle-logic') && rint(1, 5) === 5;
+      if (wantLogic) q = makeLogicQuestion(diff, usedMap);
+      else q = makeDynamicQuestion(diff, 'puzzle', usedMap, trackHistory ? lastSubType : null);
     }
-    if (used && q) used.push(q.prompt);
+    used.push(q.prompt);
     if (trackHistory && q) {
       recordPrompt(q.prompt);
       lastGenre = q.genre;
       lastSubType = q.subType || (q.genre + ':' + diff);
     }
+    persistState(false);
     return q;
   }
 
   function makeRound(diff) {
     diff = DIFF[diff] ? diff : 'mid';
+    // 해당 난이도의 정적 문제를 전부 소진했을 때만 덱을 새로 셔플해 리셋(직전 마지막 N개는 맨 뒤로)
+    if (allStaticExhausted(diff)) resetTierStaticDecks(diff);
+    // 정적 덱이 바닥난 장르는 이번 바퀴에서 쉬고, 동적 장르(수리·수열)로 대체한다
+    var avail = GENRES.filter(function (g) {
+      if (g === 'spelling' || g === 'trivia') return staticRemaining(g, diff) > 0;
+      return true;
+    });
+    var order = shuffle(avail).slice(0, 3);
+    // 남은 장르가 3개 미만이면 동적 장르에서 채움
+    while (order.length < 3) order.push(pick(['arith', 'puzzle']));
     // 직전 라운드 마지막 장르와 같은 장르로 바로 시작하지 않도록 회전
-    var order = shuffle(GENRES).slice(0, 3);
-    if (lastGenre && order[0] === lastGenre) {
+    if (lastGenre && order[0] === lastGenre && order.length > 1) {
       var swapped = order.shift();
       order.push(swapped);
     }
     var used = [];
     var qs = order.map(function (g) { return makeQuestion(diff, g, used); });
+    // 같은 판 내 중복 100% 차단 안전망(정적/동적 경계 교차 등)
+    for (var i = 0; i < qs.length; i++) {
+      for (var j = 0; j < i; j++) {
+        if (normText(qs[i].prompt) === normText(qs[j].prompt)) {
+          qs[i] = makeQuestion(diff, order[i], used);
+          j = -1;
+        }
+      }
+    }
+    persistState(true);
     return { diff: diff, questions: qs };
   }
 
@@ -978,7 +1228,26 @@ window.QuizBank = (function () {
     makeRound: makeRound,
     makeQuestion: makeQuestion,
     getRecent: function () { return recentPrompts.slice(); },
-    clearRecent: function () { recentPrompts = []; saveRecent(); lastGenre = null; lastSubType = null; },
+    clearRecent: function () {
+      recentPrompts = [];
+      qstate = defaultState();
+      legacyRecentSeed = [];
+      lastGenre = null;
+      lastSubType = null;
+      stats = { staticResets: 0, dynResets: 0, dynFallbacks: 0 };
+      saveRecent();
+      saveState();
+    },
+    getDedupeStats: function () {
+      var decks = {};
+      Object.keys(qstate.decks).forEach(function (b) {
+        var d = qstate.decks[b];
+        decks[b] = { pos: d.pos, total: d.order ? d.order.length : 0, cycle: d.cycle, last: d.last ? d.last.length : 0 };
+      });
+      var dyn = {};
+      Object.keys(qstate.dyn).forEach(function (b) { dyn[b] = qstate.dyn[b].length; });
+      return { decks: decks, dyn: dyn, recent: qstate.recent.length, staticResets: stats.staticResets, dynResets: stats.dynResets, dynFallbacks: stats.dynFallbacks };
+    },
     pools: {
       spelling: SPELLING.easy.length + SPELLING.mid.length + SPELLING.hard.length,
       trivia: TRIVIA.easy.length + TRIVIA.mid.length + TRIVIA.hard.length,
