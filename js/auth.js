@@ -88,6 +88,14 @@ window.UnivAuth = (function () {
     return { valid: false, reason: '학교 메일(*.ac.kr · skku.edu 등)만 인증할 수 있어요.' };
   }
 
+  /* 소속 대학 확정(school_locked) 후 학교 메일 도메인 자동 고정용 헬퍼 */
+  function isValidSchoolId(schoolId) {
+    return !!schoolId && Object.prototype.hasOwnProperty.call(SCHOOL_DOMAINS, schoolId);
+  }
+  function domainsForSchool(schoolId) {
+    return isValidSchoolId(schoolId) ? SCHOOL_DOMAINS[schoolId].slice() : [];
+  }
+
   /* ---------- 테스트(MVP)용 프로바이더 ---------- */
   var pendingOtp = null; // { email, code, expiresAt, match }
 
@@ -121,7 +129,10 @@ window.UnivAuth = (function () {
       return { ok: true, match: match };
     },
     async me() { return { ok: true, user: null }; },
-    async logout() { return { ok: true }; }
+    async logout() { return { ok: true }; },
+    /* mock(로컬) 모드: 서버 없이 로컬 상태에서만 확정·동기화 */
+    async saveSchool(schoolId) { return { ok: true, mock: true, user: { schoolId: schoolId, schoolLocked: true } }; },
+    async syncState() { return { ok: true, mock: true }; }
   };
 
   /* ---------- 실서비스(live) 프로바이더 ----------
@@ -139,9 +150,12 @@ window.UnivAuth = (function () {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body || {})
     }).then(function (res) {
-      return res.json().catch(function () { return { ok: false, error: '서버 응답을 읽지 못했어요.' }; });
+      return res.json().catch(function () { return { ok: false, error: '서버 응답을 읽지 못했어요.' }; }).then(function (j) {
+        if (j && typeof j === 'object') j.status = res.status;
+        return j;
+      });
     }).catch(function () {
-      return { ok: false, error: '네트워크 오류가 났어요. 잠시 후 다시 시도해 주세요.' };
+      return { ok: false, error: 'NETWORK_ERROR', message: '네트워크 오류가 났어요. 잠시 후 다시 시도해 주세요.' };
     });
   }
 
@@ -178,6 +192,14 @@ window.UnivAuth = (function () {
       return postJson('/api/auth/school-otp/verify', {
         email: normalizeEmail(email), code: String(code || '').replace(/\D/g, '')
       });
+    },
+    /* 소속 대학 1회 확정 — 서버 uc_users.school_id + school_locked=true 영구 저장 */
+    async saveSchool(schoolId) {
+      return postJson('/api/user/school', { schoolId: schoolId });
+    },
+    /* 포인트·기여도·퀴즈 횟수·응모권 상태 서버 동기화 */
+    async syncState(payload) {
+      return postJson('/api/user/state', payload || {});
     }
   };
 
@@ -186,6 +208,8 @@ window.UnivAuth = (function () {
     provider: CONFIG.authMode === 'live' ? LiveProvider : MockProvider,
     matchSchool: matchSchool,
     normalizeEmail: normalizeEmail,
+    isValidSchoolId: isValidSchoolId,
+    domainsForSchool: domainsForSchool,
     SCHOOL_DOMAINS: SCHOOL_DOMAINS,
     KAKAO_AUTHORIZE_URL: 'https://kauth.kakao.com/oauth/authorize'
   };

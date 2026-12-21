@@ -123,3 +123,11 @@ python3 -m http.server 8765            # http://127.0.0.1:8765/index.html
 - 메인 하단 1줄 푸터: 서비스 소개 · 이용약관 · 개인정보처리방침 · 게임 가이드
 - 로그인 모달: 카카오 로그인·학교메일 인증 버튼 아래 "진행 시 이용약관 및 개인정보처리방침에 동의하게 됩니다" 한 줄 고지(링크 포함, 체크박스 없음)
 - 검증: `python3 scripts/qa_dedupe_pages.py` (HTTP 200·모달·푸터·고지·브라우저 내 중복 0·콘솔 에러 0·모바일/PC 레이아웃)
+
+## 6. Supabase 영구 저장 · 대학 1회 확정 · 학교 도메인 자동 고정 (2026-12-21)
+
+- **계정 영구 저장 (`uc_users`)**: Supabase `stealth-ta-db`(ref `todmjxjijkskrelkdnaz` 대신 실제 ref `todmjxjijkskrelkdnaz`, ap-northeast-2) 내 독립 테이블 `public.uc_users` — SQL `supabase/uc_users.sql`. 카카오 로그인 시 `kakao_id` 기준 조회/생성, 다른 기기에서 같은 카카오로 로그인해도 소속 대학·학교메일 인증·포인트·기여도·퀴즈 횟수·응모권 상태가 그대로 복원됩니다.
+- **API**: `GET /api/auth/me`(DB 상태 반환) · `POST /api/user/school`(소속 대학 1회 확정, `school_locked=true`, 이후 변경 409) · `GET/POST /api/user/state`(포인트 상한 클램프·기여도/퀴즈 단조 증가·응모권 유지) · `api/auth/school-otp/send|verify`(확정된 소속 대학 도메인만 허용, 1메일=1계정 409 `EMAIL_IN_USE`).
+- **참여 게이트**: 로그인 미완료 또는 `school_locked=false`면 `문제 풀기`·지도 `공격/방어 포인트 투입`이 로그인/대학 확정 모달로 차단됩니다. 지도·랭킹·가이드 구경은 가능. 대학 확정 후에는 상단·지도 어디에서도 학교가 바뀌지 않습니다.
+- **도메인 자동 고정**: 대학 확정 후 학교 메일 인증은 아이디(학번)만 입력하면 `@{소속 대학 도메인}`이 뒤에 고정 표기됩니다. 복수 도메인 대학(`korea`: korea.ac.kr/korea.edu, `skku`: skku.edu/skku.ac.kr)은 그 학교 공식 도메인 2개 중에서만 선택 가능하며, 35개 대학 전수 도메인 매핑을 점검했습니다.
+- **검증**: `node scripts/test_auth_api.js`(44 checks, 카카오·Resend·Supabase REST 스텁) · `python3 scripts/qa_school_gate.py`(mock UI 20 checks) · `python3 scripts/test_logic.py`(83/83) · `python3 scripts/qa_ipad_fit.py`.

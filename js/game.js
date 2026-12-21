@@ -107,12 +107,16 @@ window.UnivGame = (function () {
       kakao: false,
       nickname: null,
       mySchool: null,
+      schoolLocked: false,       // 소속 대학 1회 확정 여부 (확정 후 변경 불가)
       verified: false,
       verifiedEmail: null,
       verifiedDomain: null,
       verifiedSchool: null,
       gifticonTickets: 0,
       gifticonEntered: false,
+      ticketClaimed: false,
+      totalContributed: 0,       // 지도 공격·방어에 투입한 누적 포인트
+      quizCount: 0,              // 완료한 문제 풀이 판 수
       daily: { date: kstDate(), roundsUsed: 0, saved: 0 },
       balance: 0
     };
@@ -504,6 +508,7 @@ window.UnivGame = (function () {
     u.balance += applied;
     u.daily.saved += applied;                  // 통계용 누적(상한 판정에는 사용하지 않음)
     persist();
+    scheduleSync();
     return { applied: applied, pending: 0, overflow: Math.max(0, points - applied), capped: true, cap: cap, balance: u.balance, saved: u.daily.saved };
   }
 
@@ -517,7 +522,9 @@ window.UnivGame = (function () {
         persist();
         return { applied: 0, pending: u.pendingPoints, overflow: 0, capped: false };
       }
+      u.quizCount = (u.quizCount || 0) + 1;
       persist();
+      scheduleSync();
       return {
         applied: (pre.applied || 0) + (extra ? extra.applied : 0),
         pending: 0,
@@ -528,7 +535,13 @@ window.UnivGame = (function () {
         saved: u.daily.saved
       };
     }
-    return awardPoints(points);
+    var res = awardPoints(points);
+    if (state.user.kakao) {
+      state.user.quizCount = (state.user.quizCount || 0) + 1;
+      persist();
+      scheduleSync();
+    }
+    return res;
   }
 
   function loginKakao(profile) {
@@ -551,30 +564,103 @@ window.UnivGame = (function () {
   }
 
   function setSchool(sid) {
-    if (!SCHOOLS[sid]) return { ok: false };
-    state.user.mySchool = sid;
+    if (!SCHOOLS[sid]) return { ok: false, error: 'INVALID_SCHOOL' };
+    var u = state.user;
+    if (u.schoolLocked) return { ok: false, error: 'SCHOOL_LOCKED', message: '내 소속 대학은 ' + SCHOOLS[u.mySchool].name + '(으)로 고정되어 있어요.' };
+    u.mySchool = sid;
+    u.schoolLocked = true;
+    persist();
+    scheduleSync(100);
+    return { ok: true };
+  }
+
+  /* 소속 대학 1회 확정 — 서버(uc_users.school_locked)에 영구 저장 */
+  async function confirmSchool(sid) {
+    if (!SCHOOLS[sid]) return { ok: false, error: 'INVALID_SCHOOL', message: '목록에 있는 대학을 선택해 주세요.' };
+    var u = state.user;
+    if (!u.kakao) return { ok: false, error: 'LOGIN_REQUIRED', message: '카카오 로그인 후 소속 대학을 확정할 수 있어요.' };
+    if (u.schoolLocked) return { ok: false, error: 'SCHOOL_LOCKED', message: '내 소속 대학은 ' + SCHOOLS[u.mySchool].name + '(으)로 고정되어 있어요. 한 번 확정한 대학은 변경할 수 없어요.' };
+    var res;
+    try { res = await window.UnivAuth.provider.saveSchool(sid); } catch (e) { res = { ok: false, error: 'NETWORK_ERROR' }; }
+    if (!res || !res.ok) {
+      if (res && res.error === 'SCHOOL_LOCKED' && res.user) { applyServerUser(res.user); persist(); }
+      return {
+        ok: false,
+        error: (res && res.error) || 'SERVER_ERROR',
+        message: (res && res.message) || '대학 확정 저장에 실패했어요. 잠시 후 다시 시도해 주세요.',
+        schoolId: res && res.schoolId
+      };
+    }
+    if (res.user) {
+      u.mySchool = (res.user.schoolId && SCHOOLS[res.user.schoolId]) ? res.user.schoolId : sid;
+      u.schoolLocked = true;
+      if (res.user.verified) {
+        u.verified = true;
+        u.verifiedEmail = res.user.verifiedEmail || u.verifiedEmail;
+        u.verifiedDomain = res.user.verifiedDomain || u.verifiedDomain;
+        u.verifiedSchool = u.mySchool;
+        if (!u.ticketClaimed) u.gifticonTickets = Math.max(u.gifticonTickets, 1);
+      }
+    } else {
+      u.mySchool = sid;
+      u.schoolLocked = true;
+    }
     persist();
     return { ok: true };
   }
 
-  /* 서버 세션(카카오 로그인 쿠키 + 학교메일 인증)을 로컬 상태에 반영 — live 모드 */
-  function applySession(profile) {
-    if (!profile) return { applied: 0, overflow: 0 };
-    var r = loginKakao({ nickname: profile.nickname });
+  /* 서버가 내려준 uc_users 상태를 로컬 state.user 에 반영 */
+  function applyServerUser(profile) {
+    if (!profile) return;
     var u = state.user;
+    u.mySchool = (profile.schoolId && SCHOOLS[profile.schoolId]) ? profile.schoolId : null;
+    u.schoolLocked = !!profile.schoolLocked && !!u.mySchool;
     u.verified = !!profile.verified;
     u.verifiedEmail = profile.verifiedEmail || null;
     u.verifiedDomain = profile.verifiedDomain || null;
-    u.verifiedSchool = profile.verifiedSchool || null;
-    if (u.verified) {
-      if (profile.verifiedSchool && SCHOOLS[profile.verifiedSchool]) u.mySchool = profile.verifiedSchool;
-      if (!u.gifticonEntered) u.gifticonTickets = Math.max(u.gifticonTickets, 1);
+    u.verifiedSchool = u.verified ? ((profile.verifiedSchool && SCHOOLS[profile.verifiedSchool]) ? profile.verifiedSchool : (u.mySchool || null)) : null;
+    if (profile.points != null) u.balance = Math.max(0, Number(profile.points) || 0);
+    if (profile.totalContributed != null) u.totalContributed = Math.max(0, Number(profile.totalContributed) || 0);
+    if (profile.quizCount != null) u.quizCount = Math.max(0, Number(profile.quizCount) || 0);
+    if (profile.ticketClaimed != null) u.ticketClaimed = !!profile.ticketClaimed;
+    u.gifticonTickets = (u.verified && !u.ticketClaimed) ? 1 : 0;
+    u.gifticonEntered = u.ticketClaimed;
+  }
+
+  /* 서버 세션(카카오 로그인 + uc_users 영구 저장)을 로컬 상태에 반영 — live 모드 */
+  function applySession(profile) {
+    if (!profile) return { applied: 0, overflow: 0 };
+    var u = state.user;
+    var pending = u.pendingPoints || 0;
+    u.kakao = true;
+    u.nickname = profile.nickname || '카카오 학우';
+    if (profile.db) {
+      applyServerUser(profile);
     } else {
-      u.gifticonTickets = 0;
-      u.gifticonEntered = false;
+      // DB 없는 폴백 세션(서버 DB 일시 오류) — 세션 쿠키 정보만 반영
+      u.mySchool = (profile.schoolId && SCHOOLS[profile.schoolId]) ? profile.schoolId : u.mySchool;
+      u.schoolLocked = !!profile.schoolLocked && !!u.mySchool;
+      u.verified = !!profile.verified;
+      u.verifiedEmail = profile.verifiedEmail || null;
+      u.verifiedDomain = profile.verifiedDomain || null;
+      u.verifiedSchool = profile.verifiedSchool || (u.verified ? u.mySchool : null);
+      u.gifticonTickets = (u.verified && !u.ticketClaimed) ? (u.gifticonTickets > 0 ? u.gifticonTickets : 1) : 0;
+      if (!u.verified) u.gifticonEntered = false;
+    }
+    // 비로그인 기간에 모은 점수 합산(상한 내)
+    var applied = 0, overflow = 0;
+    if (pending > 0) {
+      var cap = dailyCap();
+      var room = Math.max(0, cap - u.balance);
+      applied = Math.min(pending, room);
+      overflow = pending - applied;
+      u.balance += applied;
+      u.daily.saved += applied;
+      u.pendingPoints = 0;
     }
     persist();
-    return r;
+    if (applied > 0) scheduleSync(100);
+    return { applied: applied, overflow: overflow, cap: dailyCap(), balance: u.balance };
   }
 
   /* 서버 세션이 없을 때(로그아웃·만료) 로컬 로그인 상태만 비우기 */
@@ -582,12 +668,18 @@ window.UnivGame = (function () {
     var u = state.user;
     u.kakao = false;
     u.nickname = null;
+    u.mySchool = null;
+    u.schoolLocked = false;
     u.verified = false;
     u.verifiedEmail = null;
     u.verifiedDomain = null;
     u.verifiedSchool = null;
     u.gifticonTickets = 0;
     u.gifticonEntered = false;
+    u.ticketClaimed = false;
+    u.balance = 0;
+    u.totalContributed = 0;
+    u.quizCount = 0;
     persist();
   }
 
@@ -603,12 +695,14 @@ window.UnivGame = (function () {
     u.verifiedDomain = res.match.domain;
     if (res.match.schoolId) {
       u.verifiedSchool = res.match.schoolId;
-      u.mySchool = res.match.schoolId;
+      if (!u.schoolLocked) { u.mySchool = res.match.schoolId; u.schoolLocked = true; }
     } else if (!u.verifiedSchool && u.mySchool) {
       u.verifiedSchool = u.mySchool;
     }
+    u.ticketClaimed = false;
     if (!u.gifticonEntered) u.gifticonTickets = Math.max(u.gifticonTickets, 1);
     persist();
+    scheduleSync(100);
     return { ok: true, match: res.match };
   }
   function enterGifticon() {
@@ -617,8 +711,45 @@ window.UnivGame = (function () {
     if (u.gifticonTickets <= 0) return { ok: false, error: '오늘 응모권을 이미 사용했어요.' };
     u.gifticonTickets -= 1;
     u.gifticonEntered = true;
+    u.ticketClaimed = true;
     persist();
+    scheduleSync();
     return { ok: true };
+  }
+
+  /* ---------------- 서버 상태 동기화 (live 모드) ---------------- */
+  var syncTimer = null;
+  var syncing = false;
+  var syncDirty = false;
+
+  function isLiveAuth() {
+    return !!(window.UnivAuth && window.UnivAuth.provider && window.UnivAuth.provider.mode === 'live');
+  }
+  function canParticipate() {
+    var u = state.user;
+    return !!(u.kakao && u.mySchool && u.schoolLocked);
+  }
+  function syncStateNow() {
+    if (!isLiveAuth() || !state.user.kakao) return Promise.resolve({ ok: true, skipped: true });
+    if (syncing) { syncDirty = true; return Promise.resolve({ ok: true, queued: true }); }
+    syncing = true;
+    var u = state.user;
+    var payload = {
+      points: u.balance,
+      total_contributed: u.totalContributed || 0,
+      quiz_count: u.quizCount || 0,
+      ticket_claimed: !!u.ticketClaimed
+    };
+    return Promise.resolve(window.UnivAuth.provider.syncState(payload)).catch(function () { return { ok: false }; }).then(function (res) {
+      syncing = false;
+      if (syncDirty) { syncDirty = false; scheduleSync(300); }
+      return res || { ok: false };
+    });
+  }
+  function scheduleSync(delay) {
+    if (!isLiveAuth() || !state.user.kakao) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { syncTimer = null; syncStateNow(); }, delay == null ? 350 : delay);
   }
 
   /* ---------------- 피드/전광판 ---------------- */
@@ -715,6 +846,7 @@ window.UnivGame = (function () {
     var u = state.user;
     if (!u.kakao) return { ok: false, error: 'login_required', message: '카카오 로그인 후 포인트를 넣을 수 있어요.' };
     if (!u.mySchool) return { ok: false, error: 'school_required', message: '먼저 내 학교를 선택해 주세요.' };
+    if (!u.schoolLocked) return { ok: false, error: 'school_lock_required', message: '먼저 소속 대학을 선택하고 [이 대학으로 확정]을 눌러 주세요. 대학을 확정해야 지도 점령에 참여할 수 있어요.' };
     amount = Math.floor(Number(amount));
     if (!amount || amount <= 0) return { ok: false, message: '1P 이상 넣어 주세요.' };
     if (amount > u.balance) return { ok: false, message: '보유 포인트가 부족해요. (보유 ' + u.balance + 'P)' };
@@ -726,6 +858,7 @@ window.UnivGame = (function () {
 
     var target = ref.type === 'land' ? landTarget(ref.id) : hqTargetFor(v.obj, mySchool);
     u.balance = Math.max(0, u.balance - amount);
+    u.totalContributed = (u.totalContributed || 0) + amount;
     v.obj.gauges[mySchool] = (v.obj.gauges[mySchool] || 0) + amount;
     var gauge = v.obj.gauges[mySchool];
     var result = { ok: true, captured: false, amount: amount, gauge: gauge, target: target, balance: u.balance };
@@ -746,6 +879,7 @@ window.UnivGame = (function () {
       if (!result.captured) pushFeed(badgeHtml(mySchool) + SCHOOLS[mySchool].name + '가 <b>' + what + '</b>에 ' + amount + 'P 투입 (' + gauge.toLocaleString() + '/' + target.toLocaleString() + ')', '');
       persist();
     }
+    scheduleSync();
     return result;
   }
 
@@ -753,6 +887,7 @@ window.UnivGame = (function () {
     var u = state.user;
     if (!u.kakao) return { ok: false, error: 'login_required', message: '카카오 로그인 후 방어할 수 있어요.' };
     if (!u.mySchool) return { ok: false, error: 'school_required', message: '먼저 내 학교를 선택해 주세요.' };
+    if (!u.schoolLocked) return { ok: false, error: 'school_lock_required', message: '먼저 소속 대학을 선택하고 [이 대학으로 확정]을 눌러 주세요. 대학을 확정해야 지도 점령에 참여할 수 있어요.' };
     amount = Math.floor(Number(amount));
     if (!amount || amount <= 0) return { ok: false, message: '1P 이상 넣어 주세요.' };
     if (amount > u.balance) return { ok: false, message: '보유 포인트가 부족해요. (보유 ' + u.balance + 'P)' };
@@ -766,6 +901,7 @@ window.UnivGame = (function () {
     if (!attackers.length) return { ok: false, message: '지금 공격 중인 학교가 없어요. 방어할 게 없습니다.' };
 
     u.balance = Math.max(0, u.balance - amount);
+    u.totalContributed = (u.totalContributed || 0) + amount;
     var left = amount;
     var blocked = [];
     for (var i = 0; i < attackers.length && left > 0; i++) {
@@ -783,6 +919,7 @@ window.UnivGame = (function () {
     var txt = blocked.map(function (b) { return SCHOOLS[b.schoolId].short + ' −' + b.removed; }).join(', ');
     pushFeed(badgeHtml(mySchool) + SCHOOLS[mySchool].name + '가 <b>' + what + '</b>을(를) 방어! ' + txt + 'P 차단' + (left > 0 ? ' (잔여 ' + left + 'P는 증발)' : ''), 'def');
     persist();
+    scheduleSync();
     return { ok: true, blocked: blocked, leftover: left, amount: amount, balance: u.balance };
   }
 
@@ -856,8 +993,13 @@ window.UnivGame = (function () {
     clearActiveQuiz: clearActiveQuiz,
     loginKakao: loginKakao,
     applySession: applySession,
+    applyServerUser: applyServerUser,
     clearSessionLocal: clearSessionLocal,
     setSchool: setSchool,
+    confirmSchool: confirmSchool,
+    canParticipate: canParticipate,
+    syncStateNow: syncStateNow,
+    scheduleSync: scheduleSync,
     sendSchoolCode: sendSchoolCode,
     verifySchoolCode: verifySchoolCode,
     enterGifticon: enterGifticon,

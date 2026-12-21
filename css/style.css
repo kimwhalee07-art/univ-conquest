@@ -852,6 +852,15 @@ b{font-weight:700;}
 .gift-box{display:flex; align-items:center; gap:8px; margin-top:8px; background:#F6E6F2; border:2px solid var(--line); padding:7px 8px; font-size:11.5px;}
 .gift-box .pbtn{margin-left:auto;}
 .school-select{width:100%; background:var(--panel); border:3px solid var(--line); color:var(--ink); padding:8px; font-family:'Galmuri11',sans-serif; font-size:13px;}
+.warn-box{margin-top:8px; background:#FFE7B8; border:2px solid var(--line); padding:7px 8px; font-size:11.5px; line-height:1.55; color:#7A4A06;}
+.school-fixed{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; background:var(--panel); border:2px solid var(--line); padding:7px 8px;}
+.school-fixed .fbadge{font-size:11px;}
+.fixed-chip{margin-left:auto; font-size:10px; font-weight:700; background:#D7EFD9; color:#1C5A31; border:2px solid var(--line); padding:1px 5px; white-space:nowrap;}
+.email-compose{display:flex; align-items:stretch; gap:0;}
+.email-compose .pixel-input{flex:1 1 auto; border-right:none;}
+.email-domain-fixed{display:flex; align-items:center; background:#E7DFC8; border:3px solid var(--line); padding:0 8px; font-family:'Galmuri11',sans-serif; font-size:13px; font-weight:700; white-space:nowrap;}
+.email-domain-select{flex:0 0 auto; max-width:48%; border-left:none; padding:9px 4px; font-size:12.5px;}
+.email-compose #schoolEmail{border-right:none;}
 .auth-footer{display:flex; justify-content:space-between; gap:8px; margin-top:12px;}
 .link-btn{background:none; border:none; color:var(--dim); font-size:11px; text-decoration:underline; padding:4px 0;}
 

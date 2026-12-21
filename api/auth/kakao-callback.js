@@ -10,6 +10,7 @@
  */
 'use strict';
 const A = require('../../lib/auth.js');
+const S = require('../../lib/supabase.js');
 
 function bounce(res, query) {
   res.statusCode = 302;
@@ -79,7 +80,31 @@ module.exports = async function handler(req, res) {
   const nickname = props.nickname || '카카오 학우';
   const profileImage = props.thumbnail_image || props.profile_image || null;
 
-  // 같은 카카오 계정으로 재로그인하면 이전에 인증해 둔 학교 메일 정보를 이어서 유지
+  // DB(uc_users) 조회/생성 — 다른 기기에서 같은 카카오로 로그인해도 학교·인증·포인트가 그대로 복원된다
+  let row = null;
+  if (S.isConfigured()) {
+    try {
+      row = await S.upsertUser({ kakao_id: kakaoId, nickname: nickname, profile_image: profileImage });
+    } catch (e) {
+      console.error('[kakao-callback] uc_users upsert failed', e && e.status, e && e.message);
+    }
+  }
+
+  if (row) {
+    A.writeSession(req, res, {
+      k: kakaoId,
+      n: nickname,
+      p: profileImage,
+      v: !!row.verified,
+      e: row.verified_email || null,
+      d: row.verified_domain || null,
+      s: row.school_id || null,
+      sl: !!row.school_locked
+    });
+    return bounce(res, 'login=kakao');
+  }
+
+  // DB 미설정/일시 오류 시: 기존과 동일하게 같은 카카오 세션이면 학교 메일 인증 정보만 이어서 유지
   const prev = A.readSession(req);
   const keep = prev && String(prev.k) === kakaoId;
 
@@ -90,7 +115,8 @@ module.exports = async function handler(req, res) {
     v: keep ? !!prev.v : false,
     e: keep ? prev.e : null,
     d: keep ? prev.d : null,
-    s: keep ? prev.s : null
+    s: keep ? prev.s : null,
+    sl: keep ? !!prev.sl : false
   });
   return bounce(res, 'login=kakao');
 };

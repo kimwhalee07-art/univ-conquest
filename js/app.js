@@ -1316,8 +1316,8 @@
   function renderHeader() {
     var u = state.user;
     if (u.kakao) {
-      var sc = u.mySchool ? G.SCHOOLS[u.mySchool] : null;
-      els.profileBtn.innerHTML = '👤 ' + (sc ? sc.short + ' · ' : '') + u.balance + 'P';
+      var sc = (u.mySchool && u.schoolLocked) ? G.SCHOOLS[u.mySchool] : null;
+      els.profileBtn.innerHTML = sc ? ('👤 ' + sc.short + ' · ' + u.balance + 'P') : '👤 대학 확정 필요';
     } else {
       els.profileBtn.innerHTML = '👤 로그인';
     }
@@ -1365,23 +1365,25 @@
         '<div class="me-actions"><button type="button" class="pbtn gold" data-me="login">💬 카카오 로그인</button>' +
         '<button type="button" class="pbtn ghost small" data-me="info">혜택 보기</button></div>';
     } else {
-      var sc = u.mySchool ? G.SCHOOLS[u.mySchool] : null;
+      var sc = (u.mySchool && u.schoolLocked) ? G.SCHOOLS[u.mySchool] : null;
       var left2 = G.roundsLeft();
       var cap = G.dailyCap();
       html =
-        '<div class="panel-title"><span>🎮 내 상태</span><small>' + (u.verified ? '학교메일 인증 ✓' : '카카오 로그인') + '</small></div>' +
+        '<div class="panel-title"><span>🎮 내 상태</span><small>' + (!u.schoolLocked ? '대학 미확정' : (u.verified ? '학교메일 인증 ✓' : '카카오 로그인')) + '</small></div>' +
         '<div class="me-top"><div class="me-badge" style="background:' + (sc ? sc.color : '#8C7F6B') + '">' + (sc ? sc.short : '?') + '</div>' +
-        '<div><div class="me-name">' + (sc ? sc.name : u.nickname + ' · 학교 미선택') + '</div>' +
-        '<div class="me-status">' + (u.verified
-          ? ('<span class="ok">🎓 ' + esc(u.verifiedDomain) + ' 인증</span>' + (limited ? ' · 하루 5판' : ' · 무제한') + ' · 🎁 응모권')
-          : ('<span class="warn">미인증</span>' + (limited ? ' · 하루 3판' : ' · 무제한') + ' · 보유 상한 300P · 🎁 X')) + '</div></div></div>' +
+        '<div><div class="me-name">' + (sc ? sc.name : u.nickname + ' · 대학 미확정') + '</div>' +
+        '<div class="me-status">' + (!u.schoolLocked
+          ? '<span class="warn">대학 확정 필요</span> · 확정해야 문제 풀기·점령 참여'
+          : (u.verified
+            ? ('<span class="ok">🎓 ' + esc(u.verifiedDomain) + ' 인증</span>' + (limited ? ' · 하루 5판' : ' · 무제한') + ' · 🎁 응모권')
+            : ('<span class="warn">미인증</span>' + (limited ? ' · 하루 3판' : ' · 무제한') + ' · 보유 상한 300P · 🎁 X'))) + '</div></div></div>' +
         '<div class="me-points"><span class="num">' + u.balance + '</span><span class="unit">P 보유</span>' +
         '<span class="trial">' + (limited ? ('오늘 남은 판 ' + left2 + '/' + G.roundLimit()) : ('무제한 · ' + u.daily.roundsUsed + '판')) + '</span></div>' +
         '<div class="me-bars">' +
         '<div class="mini-stat"><div class="k">최대 보유 (상한 ' + cap + 'P)</div><div class="v">' + u.balance + ' / ' + cap + 'P</div></div>' +
         '<div class="mini-stat"><div class="k">' + (u.verified ? '🎁 기프티콘 응모권' : '🎓 학교 메일 인증') + '</div>' +
         '<div class="v">' + (u.verified ? (u.gifticonTickets > 0 ? '1장 보유' : '오늘 사용 완료 ✓') : '→ 보유 상한 400P·🎁') + '</div></div></div>' +
-        '<div class="me-actions">' + (u.verified ? '' : '<button type="button" class="pbtn purple small" data-me="info">🎓 학교 메일 인증</button>') +
+        '<div class="me-actions">' + (!u.schoolLocked ? '<button type="button" class="pbtn gold small" data-me="info">🏫 대학 확정하기</button>' : (u.verified ? '' : '<button type="button" class="pbtn purple small" data-me="info">🎓 학교 메일 인증</button>')) +
         '<button type="button" class="pbtn ghost small" data-me="info">내 정보</button>' +
         '<button type="button" class="pbtn ghost small" data-me="rank">🏆 랭킹</button></div>';
     }
@@ -1392,13 +1394,16 @@
         ? ('<b>' + u.pendingPoints + 'P 저장됨</b>로그인하면 지도에 합산')
         : (limited ? ('<b>체험 ' + G.roundsLeft() + '/3판</b>자동 저장 · 로그인 시 합산') : '<b>무제한 테스트 중</b>자동 저장 · 로그인 시 합산');
     } else {
-      var sc2 = u.mySchool ? G.SCHOOLS[u.mySchool] : null;
-      els.mobileMe.innerHTML = '<b>' + u.balance + 'P' + (sc2 ? ' · ' + sc2.short : '') + '</b>' +
-        (u.verified ? '🎓 인증' : '미인증') + (limited ? (' · 남은 판 ' + G.roundsLeft() + '/' + G.roundLimit()) : ' · 무제한 테스트');
+      var sc2 = (u.mySchool && u.schoolLocked) ? G.SCHOOLS[u.mySchool] : null;
+      els.mobileMe.innerHTML = !u.schoolLocked
+        ? ('<b>대학 확정 필요</b>' + u.balance + 'P · 확정 후 참여')
+        : ('<b>' + u.balance + 'P' + (sc2 ? ' · ' + sc2.short : '') + '</b>' +
+          (u.verified ? '🎓 인증' : '미인증') + (limited ? (' · 남은 판 ' + G.roundsLeft() + '/' + G.roundLimit()) : ' · 무제한 테스트'));
     }
     els.quizMeta.textContent = !u.kakao
       ? (limited ? ('체험 ' + G.roundsLeft() + '/3판 남음 · 로그인하면 지도 반영') : '지금은 판수 제한 없이 무제한 테스트 중 · 로그인하면 지도 반영')
-      : (limited ? ('오늘 남은 판 ' + G.roundsLeft() + '/' + G.roundLimit() + ' · 보유 ' + u.balance + 'P') : ('무제한 테스트 중 · 보유 ' + u.balance + 'P'));
+      : (!u.schoolLocked ? '소속 대학을 확정하면 문제 풀기·지도 점령에 참여할 수 있어요'
+        : (limited ? ('오늘 남은 판 ' + G.roundsLeft() + '/' + G.roundLimit() + ' · 보유 ' + u.balance + 'P') : ('무제한 테스트 중 · 보유 ' + u.balance + 'P')));
   }
 
   function renderFeed() {
@@ -1666,41 +1671,60 @@
         AUTH_CONSENT_HTML +
         tierHtml();
     } else {
-      var sc = u.mySchool ? G.SCHOOLS[u.mySchool] : null;
+      var sc = (u.mySchool && u.schoolLocked) ? G.SCHOOLS[u.mySchool] : null;
       html += '<div class="profile-card">' +
         '<div class="me-badge" style="background:' + (sc ? sc.color : '#8C7F6B') + '">' + (sc ? sc.short : '?') + '</div>' +
         '<div><div class="pc-name">' + esc(u.nickname || '체험 학우') + '</div>' +
-        '<div class="pc-sub">카카오 로그인 · ' + (u.verified ? '학교 메일 인증 완료' : '미인증') + '</div></div>' +
-        '<span class="' + (u.verified ? 'chip-ok' : 'chip-warn') + '">' + (u.verified ? '🎓 인증됨' : '미인증') + '</span></div>' +
+        '<div class="pc-sub">카카오 로그인 · ' + (!u.schoolLocked ? '소속 대학 미확정' : (u.verified ? '학교 메일 인증 완료' : '미인증')) + '</div></div>' +
+        '<span class="' + (u.verified ? 'chip-ok' : 'chip-warn') + '">' + (!u.schoolLocked ? '대학 확정 전' : (u.verified ? '🎓 인증됨' : '미인증')) + '</span></div>' +
         '<div style="margin-top:8px;text-align:right"><button type="button" class="link-btn" id="logoutBtn">로그아웃</button></div>' +
         tierHtml();
 
-      html += '<div class="auth-section"><h4>🏫 내 학교</h4>' +
-        '<select class="school-select" id="schoolSelect">' +
-        '<option value=""' + (!u.mySchool ? ' selected' : '') + ' disabled>— 내 학교를 선택하세요 —</option>' +
-        G.SCHOOL_LIST.map(function (s) {
-          return '<option value="' + s.id + '"' + (s.id === u.mySchool ? ' selected' : '') + '>' + s.name + ' (' + s.short + ')</option>';
-        }).join('') + '</select>' +
-        '<div class="domain-hint">' + (u.verified
-          ? '학교 메일 인증으로 자동 설정됐어요.'
-          : '메일 인증 전에도 학교를 고르면 그 학교 이름으로 참전합니다.') + '</div></div>';
-
-      if (!u.verified) {
-        html += '<div class="auth-section"><h4>🎓 학교 메일 인증 — 보유 상한 400P · 기프티콘 응모권</h4>' +
-          '<div class="field-row">' +
-          '<input class="pixel-input" id="schoolEmail" type="email" placeholder="학번@yonsei.ac.kr" autocomplete="off" spellcheck="false">' +
-          '<button class="pbtn gold" id="sendCodeBtn" type="button">인증코드 받기</button></div>' +
-          '<div class="domain-hint" id="domainHint">*.ac.kr · skku.edu · dongguk.edu 등 학교 메일만 인증 가능</div>' +
-          '<div id="otpArea"></div>' +
-          '<div class="auth-note" style="text-align:left">' + (LIVE_AUTH
-            ? '입력한 학교 메일 주소로 6자리 인증코드가 실제 발송됩니다. (10분 이내 입력)'
-            : '테스트 모드에서는 실제 메일 대신 아래 화면에 6자리 코드가 표시돼요.') + '</div>' +
-          AUTH_CONSENT_HTML + '</div>';
+      if (!u.schoolLocked) {
+        html += '<div class="auth-section"><h4>🏫 내 학교 확정 <span style="color:var(--red)">(1회 한정)</span></h4>' +
+          '<select class="school-select" id="schoolSelect">' +
+          '<option value="" selected disabled>— 내 학교를 선택하세요 —</option>' +
+          G.SCHOOL_LIST.map(function (s) {
+            return '<option value="' + s.id + '">' + s.name + ' (' + s.short + ')</option>';
+          }).join('') + '</select>' +
+          '<div class="domain-hint" id="schoolPreviewHint">대학을 선택하면 확정 후 학교 메일 도메인이 자동으로 고정돼요.</div>' +
+          '<div class="warn-box">⚠️ 한 번 확정하면 <b>변경할 수 없습니다.</b> 신중하게 선택해 주세요.</div>' +
+          '<button class="pbtn gold" id="schoolConfirmBtn" type="button" disabled style="width:100%;margin-top:8px">✅ 이 대학으로 확정</button>' +
+          '</div>' +
+          '<div class="auth-section"><h4>🎓 학교 메일 인증</h4>' +
+          '<div class="domain-hint">소속 대학을 확정하면 그 학교 도메인(@학교메일)으로 학교 메일 인증이 열려요.</div></div>';
       } else {
-        html += '<div class="auth-section"><h4>🎁 기프티콘 응모권</h4>' +
-          '<div class="gift-box"><span>' + (u.gifticonTickets > 0 ? '🎟️ 응모권 <b>1장</b> 보유' : '✅ 오늘 응모 완료!') + '</span>' +
-          (u.gifticonTickets > 0 ? '<button class="pbtn purple small" id="gifticonBtn" type="button">응모하기</button>' : '') + '</div>' +
-          '<div class="domain-hint">인증 메일: ' + esc(u.verifiedEmail) + ' (' + esc(u.verifiedDomain) + ')</div></div>';
+        var scLocked = G.SCHOOLS[u.mySchool];
+        var lockDomains = AUTH.domainsForSchool(u.mySchool);
+        html += '<div class="auth-section"><h4>🏫 내 소속 대학</h4>' +
+          '<div class="school-fixed">' + G.badgeHtml(u.mySchool) + '<b>' + scLocked.name + '</b> (' + scLocked.short + ') <span class="fixed-chip">확정됨 · 변경 불가</span></div>' +
+          '<div class="domain-hint">내 소속 대학은 ' + scLocked.name + '(으)로 고정되어 있어요. 다른 학교로는 바꿀 수 없어요.</div></div>';
+
+        if (!u.verified) {
+          var multi = lockDomains.length > 1;
+          var suffixHtml = multi
+            ? '<select class="pixel-input email-domain-select" id="schoolDomainSelect" aria-label="학교 메일 도메인">' +
+              lockDomains.map(function (d) { return '<option value="' + d + '">@' + d + '</option>'; }).join('') + '</select>'
+            : '<span class="email-domain-fixed" id="schoolDomainFixed">@' + esc(lockDomains[0] || '') + '</span>';
+          html += '<div class="auth-section"><h4>🎓 학교 메일 인증 — 보유 상한 400P · 기프티콘 응모권</h4>' +
+            '<div class="email-compose">' +
+            '<input class="pixel-input" id="schoolEmail" type="text" placeholder="학번 (아이디만 입력)" autocomplete="off" spellcheck="false" inputmode="email">' +
+            suffixHtml + '</div>' +
+            '<div class="field-row" style="margin-top:6px"><button class="pbtn gold" id="sendCodeBtn" type="button" style="width:100%">인증코드 받기</button></div>' +
+            '<div class="domain-hint" id="domainHint">' + (multi
+              ? '아이디만 입력하면 @' + esc(lockDomains[0]) + ' 또는 @' + esc(lockDomains[1] || lockDomains[0]) + ' 가 자동으로 붙어요.'
+              : '아이디만 입력하면 @' + esc(lockDomains[0] || '') + ' 가 자동으로 붙어요.') + '</div>' +
+            '<div id="otpArea"></div>' +
+            '<div class="auth-note" style="text-align:left">' + (LIVE_AUTH
+              ? '확정된 소속 대학의 학교 메일로만 6자리 인증코드가 실제 발송됩니다. (10분 이내 입력)'
+              : '테스트 모드에서는 실제 메일 대신 아래 화면에 6자리 코드가 표시돼요.') + '</div>' +
+            AUTH_CONSENT_HTML + '</div>';
+        } else {
+          html += '<div class="auth-section"><h4>🎁 기프티콘 응모권</h4>' +
+            '<div class="gift-box"><span>' + (u.gifticonTickets > 0 ? '🎟️ 응모권 <b>1장</b> 보유' : '✅ 오늘 응모 완료!') + '</span>' +
+            (u.gifticonTickets > 0 ? '<button class="pbtn purple small" id="gifticonBtn" type="button">응모하기</button>' : '') + '</div>' +
+            '<div class="domain-hint">인증 메일: ' + esc(u.verifiedEmail) + ' (' + esc(u.verifiedDomain) + ')</div></div>';
+        }
       }
     }
     html += '<div class="auth-footer"><button class="link-btn" id="resetDemoBtn" type="button">↺ 데모 초기화</button>' +
@@ -1754,48 +1778,129 @@
     }
 
     var sel = $('schoolSelect');
+    var confirmBtn = $('schoolConfirmBtn');
     if (sel) {
-      var applySchoolSelect = function () {
-        if (!sel.value || sel.value === state.user.mySchool) return;
-        G.setSchool(sel.value);
-        renderAll();
-        toast('🏫 내 학교가 ' + G.SCHOOLS[sel.value].name + '(으)로 설정됐어요!', 'ok');
+      var previewHint = $('schoolPreviewHint');
+      var updateSchoolPreview = function () {
+        var sid = sel.value;
+        if (confirmBtn) confirmBtn.disabled = !sid;
+        if (!previewHint) return;
+        if (!sid) {
+          previewHint.className = 'domain-hint';
+          previewHint.textContent = '대학을 선택하면 확정 후 학교 메일 도메인이 자동으로 고정돼요.';
+          return;
+        }
+        var scSel = G.SCHOOLS[sid];
+        var domsSel = AUTH.domainsForSchool(sid);
+        previewHint.className = 'domain-hint ok';
+        previewHint.textContent = '✓ ' + scSel.name + ' · 학교 메일 도메인 @' + domsSel.join(' / @') + ' 자동 고정';
       };
-      sel.addEventListener('change', applySchoolSelect);
-      sel.addEventListener('blur', applySchoolSelect);
+      sel.addEventListener('change', updateSchoolPreview);
+      if (confirmBtn) {
+        confirmBtn.addEventListener('click', async function () {
+          var sid = sel.value;
+          if (!sid) return;
+          var scSel = G.SCHOOLS[sid];
+          var domsSel = AUTH.domainsForSchool(sid).map(function (d) { return '@' + d; }).join(' / ');
+          if (!window.confirm(scSel.name + '(으)로 확정할까요?\n확정 후 학교 메일 도메인은 ' + domsSel + ' 로 고정됩니다.\n한 번 확정하면 변경할 수 없습니다.')) return;
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = '확정 저장 중...';
+          var r = await G.confirmSchool(sid);
+          if (!r.ok) {
+            toast('❌ ' + (r.message || '대학 확정에 실패했어요.'), 'err');
+            renderAll();
+            ui.authNotice = '⚠️ ' + esc(r.message || '대학 확정에 실패했어요.');
+            renderAuthBody();
+            return;
+          }
+          renderAll();
+          toast('🏫 ' + scSel.name + '로 확정됐어요! 이제 문제 풀기·지도 점령에 참여할 수 있어요.', 'ok');
+          ui.authNotice = '🏫 <b>' + scSel.name + '</b>(으)로 확정됐어요! 이제 문제 풀기·지도 점령에 참여할 수 있고, 학교 메일 인증도 열렸어요.';
+          renderAuthBody();
+        });
+      }
     }
 
     var emailInput = $('schoolEmail');
     var hint = $('domainHint');
+    var domSel = $('schoolDomainSelect');
+    var domFixed = $('schoolDomainFixed');
+    function currentDomain() {
+      if (domSel) return String(domSel.value || '');
+      if (domFixed) return String(domFixed.textContent || '').replace(/^@/, '').trim();
+      return '';
+    }
+    function schoolDomains() { return AUTH.domainsForSchool(state.user.mySchool); }
+    function normalizeLocalInput() {
+      var v = String(emailInput.value || '').trim().toLowerCase();
+      if (v.indexOf('@') >= 0) {
+        var parts = v.split('@');
+        var local = parts[0].replace(/\s+/g, '');
+        var dom = (parts[1] || '').trim();
+        var allowed = schoolDomains();
+        emailInput.value = local;
+        if (dom && allowed.indexOf(dom) >= 0 && domSel) domSel.value = dom;
+        return { local: local, pastedDomain: dom };
+      }
+      return { local: v.replace(/\s+/g, ''), pastedDomain: null };
+    }
+    function refreshEmailHint() {
+      if (!hint) return;
+      var allowed = schoolDomains();
+      var local = String(emailInput.value || '').trim().toLowerCase();
+      var dom = currentDomain();
+      if (!local) {
+        hint.className = 'domain-hint';
+        hint.textContent = allowed.length > 1
+          ? ('아이디만 입력하면 @' + allowed.join(' 또는 @') + ' 가 자동으로 붙어요.')
+          : ('아이디만 입력하면 @' + (allowed[0] || '') + ' 가 자동으로 붙어요.');
+        return;
+      }
+      if (!/^[a-z0-9._%+-]+$/.test(local)) {
+        hint.className = 'domain-hint no';
+        hint.textContent = '✗ 아이디(학번) 부분만 영문·숫자로 입력해 주세요.';
+        return;
+      }
+      var full = local + '@' + dom;
+      var m = AUTH.matchSchool(full);
+      if (!m.valid || m.schoolId !== state.user.mySchool) {
+        hint.className = 'domain-hint no';
+        hint.textContent = '✗ ' + G.SCHOOLS[state.user.mySchool].name + ' 학교 메일(@' + allowed.join(' / @') + ')만 인증할 수 있어요.';
+        return;
+      }
+      hint.className = 'domain-hint ok';
+      hint.textContent = '✓ ' + full + ' 로 인증코드를 받습니다.';
+    }
     if (emailInput && hint) {
       emailInput.addEventListener('input', function () {
-        var v = emailInput.value.trim();
-        if (!v) {
-          hint.className = 'domain-hint';
-          hint.textContent = '*.ac.kr · skku.edu · dongguk.edu 등 학교 메일만 인증 가능';
+        var parsed = normalizeLocalInput();
+        if (parsed.pastedDomain && schoolDomains().indexOf(parsed.pastedDomain) < 0) {
+          hint.className = 'domain-hint no';
+          hint.textContent = '✗ 확정된 소속 대학의 학교 메일(@' + schoolDomains().join(' / @') + ')만 인증할 수 있어요.';
           return;
         }
-        var m = AUTH.matchSchool(v);
-        if (m.valid) {
-          hint.className = 'domain-hint ok';
-          hint.textContent = m.schoolId
-            ? '✓ ' + G.SCHOOLS[m.schoolId].name + ' 메일로 자동 인식됐어요!'
-            : '✓ 학교 메일(' + m.domain + ')로 인식됐어요 — 내 학교를 선택해 주세요.';
-        } else {
-          hint.className = 'domain-hint no';
-          hint.textContent = '✗ ' + (m.reason || '학교 메일이 아니에요.');
-        }
+        refreshEmailHint();
       });
+      if (domSel) domSel.addEventListener('change', refreshEmailHint);
+      refreshEmailHint();
     }
 
     var sendBtn = $('sendCodeBtn');
     if (sendBtn) {
       sendBtn.addEventListener('click', async function () {
-        var email = emailInput.value.trim();
-        var m = AUTH.matchSchool(email);
-        if (!m.valid) {
+        var parsed = normalizeLocalInput();
+        var local = parsed.local;
+        var domain = currentDomain();
+        if (!local || !/^[a-z0-9._%+-]+$/.test(local)) {
           hint.className = 'domain-hint no';
-          hint.textContent = '✗ ' + (m.reason || '학교 메일을 입력해 주세요.');
+          hint.textContent = '✗ 아이디(학번) 부분만 입력해 주세요.';
+          return;
+        }
+        var email = local + '@' + domain;
+        var m = AUTH.matchSchool(email);
+        if (!m.valid || m.schoolId !== state.user.mySchool) {
+          hint.className = 'domain-hint no';
+          hint.textContent = '✗ ' + G.SCHOOLS[state.user.mySchool].name + ' 학교 메일(@' + schoolDomains().join(' / @') + ')만 인증할 수 있어요.';
           return;
         }
         sendBtn.disabled = true;
@@ -1805,7 +1910,7 @@
         sendBtn.textContent = '다시 받기';
         if (!res.ok) {
           hint.className = 'domain-hint no';
-          hint.textContent = '✗ ' + (res.error || '발송에 실패했어요.');
+          hint.textContent = '✗ ' + (res.message || res.error || '발송에 실패했어요.');
           return;
         }
         ui.otpEmail = email;
@@ -1813,7 +1918,7 @@
         var otpArea = $('otpArea');
         var codeHtml = res.testCode
           ? '<div class="test-code"><span>📨 (테스트) ' + schoolNameOfMatch(res.match) + ' 메일 도착 — 인증코드</span><b>' + res.testCode + '</b></div>'
-          : '<div class="domain-hint ok">📨 메일함으로 6자리 코드를 보냈어요. 10분 안에 입력해 주세요.</div>';
+          : '<div class="domain-hint ok">📨 <b>' + esc(email) + '</b> 로 6자리 코드를 보냈어요. 10분 안에 입력해 주세요.</div>';
         otpArea.innerHTML = codeHtml +
           '<div class="verify-row"><input class="pixel-input" id="otpInput" inputmode="numeric" maxlength="6" placeholder="6자리 코드 입력" autocomplete="off">' +
           '<button class="pbtn green" id="verifyCodeBtn" type="button">확인</button></div>';
@@ -1827,7 +1932,7 @@
           var r = await G.verifySchoolCode(ui.otpEmail, otpInput.value);
           verifyBtn.disabled = false;
           if (!r.ok) {
-            toast('❌ ' + (r.error || '인증에 실패했어요.'), 'err');
+            toast('❌ ' + (r.message || r.error || '인증에 실패했어요.'), 'err');
             return;
           }
           var schoolTxt = r.match.schoolId ? G.SCHOOLS[r.match.schoolId].name + ' ' : '';
@@ -1878,11 +1983,11 @@
   function openSpendModal(opts) {
     var u = state.user;
     if (!u.kakao) {
-      openAuthModal('포인트를 넣으려면 <b>카카오 로그인</b>이 필요해요! 로그인하면 방금 딴 점수도 바로 반영됩니다.');
+      openAuthModal('포인트를 넣으려면 <b>카카오 로그인</b>이 필요해요! 로그인하고 소속 대학을 확정하면 지도 점령에 참여할 수 있어요.');
       return;
     }
-    if (!u.mySchool) {
-      openAuthModal('먼저 <b>내 학교</b>를 선택해야 우리 학교 이름으로 공격·방어할 수 있어요.');
+    if (!u.schoolLocked || !u.mySchool) {
+      openAuthModal('🏫 먼저 <b>소속 대학</b>을 선택하고 <b>[이 대학으로 확정]</b>을 눌러 주세요. 대학을 확정해야 지도 점령에 참여할 수 있어요.');
       return;
     }
     if (u.balance <= 0) {
@@ -2004,7 +2109,7 @@
       if (!res.ok) {
         confirm.disabled = false;
         toast('❌ ' + res.message, 'err');
-        if (res.error === 'login_required' || res.error === 'school_required') { closeModal(); openAuthModal(res.message); }
+        if (res.error === 'login_required' || res.error === 'school_required' || res.error === 'school_lock_required') { closeModal(); openAuthModal(res.message); }
         return;
       }
       var zoneId = sp.zoneId;
@@ -2083,6 +2188,14 @@
      문제 풀기 모달
      ========================================================= */
   function openQuizModal() {
+    if (!state.user.kakao) {
+      openAuthModal('⚔️ 문제 풀기는 <b>카카오 로그인</b> 후 참여할 수 있어요. 카카오로 로그인하고 소속 대학을 확정해 주세요.');
+      return;
+    }
+    if (!state.user.schoolLocked) {
+      openAuthModal('🏫 먼저 <b>소속 대학</b>을 선택하고 <b>[이 대학으로 확정]</b>을 눌러 주세요. 대학을 확정해야 문제 풀기와 지도 점령에 참여할 수 있어요.');
+      return;
+    }
     if (!state.user.kakao && G.roundsLeft() <= 0) {
       openAuthModal('체험 3판을 모두 썼어요! 카카오 로그인하면 방금 딴 <b>' + state.user.pendingPoints + 'P</b>가 지도에 일괄 반영됩니다.');
       return;
@@ -2235,7 +2348,7 @@
     window.addEventListener('resize', layoutMap);
     window.addEventListener('orientationchange', function () { setTimeout(layoutMap, 200); });
     // 모바일 Safari / 인앱 브라우저 백그라운드 전환·새로고침 직전 강제 동기 저장
-    window.addEventListener('pagehide', function () { G.persist(); });
+    window.addEventListener('pagehide', function () { G.persist(); if (G.syncStateNow) G.syncStateNow(); });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') G.persist();
     });
@@ -2296,9 +2409,16 @@
         renderAll();
         if (login === 'kakao') {
           toast('💬 카카오 로그인 완료!', 'ok');
-          var note = r.applied > 0
-            ? '🎉 로그인 완료! 체험 점수 <b>' + r.applied + 'P</b>가 보유 포인트에 일괄 반영됐어요.' + (r.overflow > 0 ? ' (보유 상한 초과 ' + r.overflow + 'P는 제외)' : '')
-            : '🎉 카카오 로그인 완료! 이제 점수가 지도에 반영됩니다. 내 학교를 선택하고 학교 메일을 인증해 보세요.';
+          var note;
+          if (r.applied > 0) {
+            note = '🎉 로그인 완료! 체험 점수 <b>' + r.applied + 'P</b>가 보유 포인트에 일괄 반영됐어요.' + (r.overflow > 0 ? ' (보유 상한 초과 ' + r.overflow + 'P는 제외)' : '');
+          } else if (!state.user.schoolLocked) {
+            note = '🎉 카카오 로그인 완료! 문제 풀기·지도 점령에 참여하려면 <b>소속 대학을 선택하고 [이 대학으로 확정]</b>을 눌러 주세요. 한 번 확정하면 변경할 수 없습니다.';
+          } else if (!state.user.verified) {
+            note = '🎉 카카오 로그인 완료! 학교 메일을 인증하면 보유 상한 <b>400P</b>와 <b>기프티콘 응모권</b>이 열려요.';
+          } else {
+            note = '🎉 카카오 로그인 완료! 내 대학·포인트·인증 상태가 그대로 복원됐어요.';
+          }
           openAuthModal(note);
         }
       } else {

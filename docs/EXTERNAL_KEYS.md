@@ -14,6 +14,8 @@
 | `OTP_SECRET` | 32바이트 랜덤 hex | `uc_otp` OTP 해시·서명 |
 | `RESEND_API_KEY` | Resend → API Keys → `univ-conquest`(권한 Sending access) | 학교메일 OTP 발송 |
 | `MAIL_FROM` | `대학점령 <no-reply@mail.bossmargin.kr>` | Resend verified 도메인 |
+| `SUPABASE_URL` | `https://todmjxjijkskrelkdnaz.supabase.co` | Supabase `stealth-ta-db` (ap-northeast-2 / Seoul) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → Secret key (vault `UNIV_SUPABASE_SERVICE_ROLE_KEY`) | 서버 전용 — `uc_users` 테이블 접근 |
 
 키 값은 Pickle vault(`UNIV_KAKAO_REST_API_KEY`, `UNIV_KAKAO_CLIENT_SECRET`, `UNIV_SESSION_SECRET`, `OTP_SECRET`, `RESEND_API_KEY`)에 보관.
 (2026-12-21: 기존 「캠팟」 앱 1579090은 그대로 두고, 동의 화면에 「대학점령」이 뜨도록 전용 앱을 새로 만들어 키를 교체함)
@@ -48,12 +50,26 @@
   - 쿨다운 30초(쿠키 `uc_otp_cd` + 인메모리 레이트리밋: 메일당 시간당 5회, IP당 시간당 30회)
 - `POST /api/auth/school-otp/verify` `{email, code}`
   - 만료·이메일 일치·시도 5회 제한 확인 → 해시 timingSafeEqual 비교
-  - 성공 시 `uc_session`에 `v=true, e, d, s` 저장 후 `uc_otp` 삭제 → `{ok:true, match:{valid, schoolId, domain, wildcard}}`
+  - 성공 시 `uc_users`에 `verified=true, verified_email, verified_domain` 영구 저장 + `uc_session` 갱신 → `{ok:true, match:{valid, schoolId, domain, wildcard:false}}`
+  - 서버에서 **DB에 확정된 소속 대학(`school_id`, `school_locked=true`)의 도메인만** 발송·인증 허용, 이미 다른 `kakao_id`에 쓰인 `verified_email`은 409 `EMAIL_IN_USE`(1메일=1계정)
+
+## 2-1. Supabase 영구 저장 (`uc_users`)
+
+- 프로젝트: `stealth-ta-db` (ref `todmjxjijkskrelkdnaz`, ap-northeast-2 / Seoul, Free) — kimwhalee07@gmail.com 무료 슬롯 2/2 사용 중이라 같은 프로젝트에 **충돌 없는 독립 테이블** `public.uc_users`로 운용(스키마: `supabase/uc_users.sql`).
+- RLS 활성 · anon/authenticated 권한 회수 · service_role(secret key)만 접근. Vercel 환경변수 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` 등록.
+- 컬럼: `kakao_id`(PK text), `nickname`, `profile_image`, `school_id`, `school_locked`, `verified`, `verified_email`(대소문자 무시 유니크, 1메일=1계정), `verified_domain`, `points`, `total_contributed`, `quiz_count`, `ticket_claimed`, `created_at`, `updated_at`.
+- API:
+  - `GET /api/auth/me` — 세션 + `uc_users` 조회 후 대학·인증·포인트·기여도·퀴즈 횟수·응모권 상태 반환(다른 기기 로그인 시 그대로 복원)
+  - `POST /api/user/school` `{schoolId}` — 소속 대학 **1회 확정**(`school_id` + `school_locked=true`). 이미 확정된 계정의 다른 학교 요청은 409 `SCHOOL_LOCKED`
+  - `GET/POST /api/user/state` — 포인트(미인증 300 / 인증 400 상한 클램프)·`total_contributed`·`quiz_count`(단조 증가)·`ticket_claimed` 동기화
+  - `api/auth/kakao-callback.js` — 카카오 로그인 시 `uc_users` 조회/생성 후 세션 발급
+- 프론트 게이트: 로그인하지 않았거나 `school_locked=false`면 `문제 풀기`·`지도 점령 투입`이 모달로 차단됨(지도·랭킹·가이드 구경은 가능). 대학 확정 후에는 변경 불가.
+- 학교 메일 인증 UI: 아이디(학번)만 입력하면 확정된 소속 대학 도메인이 자동으로 붙는다(`korea`·`skku`는 공식 도메인 2개 중 선택).
 
 ## 3. 아직 미연동 (다음 단계)
 
 | 항목 | 메모 |
 |---|---|
-| Supabase (Postgres) | 게임 상태·포인트는 여전히 브라우저 `localStorage`. 다중 사용자 실시간 동기화·1메일=1계정·서버 점령 트랜잭션은 Supabase 연결 후. |
 | 응모권 자동 응모·개인정보 수집 동의 | 보류(사용자 지시로 맨 마지막) |
+| 서버 점령/랭킹 실시간 동기화 | 현재 점령 상태는 여전히 브라우저 localStorage(계정·대학·인증·포인트·기여도만 DB 영구 저장) |
 | 애드센스 | `js/config.js` `UNIV_CONFIG.ads` 에 `adsenseClient`·`slot.unitId` 넣고 `enabled:true`. `ads.txt`는 publisher ID 발급 후 루트에 정적 파일로 추가(현재 404). |
